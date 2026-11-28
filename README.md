@@ -35,6 +35,25 @@ fig.plot(x, y)
 fig.save("plot.png", "pdf")
 ```
 
+## Array Input
+
+`plot(y)` plots a vector against generated x coordinates. Single-row and
+single-column arrays are treated as vectors too.
+
+For a 2D array, **the first column contains x coordinates and each remaining
+column contains a dataset**, regardless of the number of rows or columns:
+
+```python
+with FFig() as fig:
+    fig.plot([[0, 10, 100], [1, 20, 200], [2, 30, 300]])  # Two datasets
+    fig.show()
+```
+
+Transpose row-oriented arrays explicitly with `data.T`. Automatic orientation
+guessing is no longer used. Explicit `plot(x, y)` calls retain Matplotlib's
+coordinate semantics; DataFrames continue to use their index as x.
+The same input rules apply to `semilogx()` and `semilogy()`.
+
 ## Context Manager
 
 FaSt_Fig can be used as a context manager for automatic resource cleanup:

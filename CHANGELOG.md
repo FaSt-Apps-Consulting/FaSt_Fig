@@ -1,5 +1,11 @@
 # Changelog of FaSt_Fig
 
+## [Unreleased]
+
+- Breaking: 2D array input to `plot()`, `semilogx()`, and `semilogy()` now uses the first column as x and the remaining columns as datasets. Transpose row-oriented data explicitly; orientation is no longer guessed from shape.
+- Treat single-row and single-column arrays as vectors with generated x coordinates.
+- Preserve Matplotlib coordinate semantics when explicit x/y arguments are supplied.
+
 ## [0.8.4] - 2026-09-20
 
 - Add title argument to FFig, applied by save() and show()

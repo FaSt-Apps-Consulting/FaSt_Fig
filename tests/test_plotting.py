@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import matplotlib as mpl
 import numpy as np
+import numpy.typing as npt
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
@@ -42,29 +43,51 @@ def test_ffig_args() -> None:
     fig.close()
 
 
-def test_plot_1d() -> None:
-    """Test plot of vector."""
-    fig = FFig(show=SHOW)
-    fig.plot(RNG.standard_normal(5))
-    assert len(fig.current_axis._children) == 1, "Plot with one vector should generate one line!"  # noqa: SLF001
-    fig.close()
-
-
-def test_plot_mat() -> None:
-    """Test plot of matrix."""
-    mat = np.array(
-        [
-            [1, 2, 3, 4, 5],
-            RNG.standard_normal(5),
-            2 * RNG.standard_normal(5),
-            1.5 * RNG.standard_normal(5),
-        ],
-    )
+@pytest.mark.parametrize(
+    "data",
+    [
+        [2, 4, 8],
+        np.array([2, 4, 8]),
+        np.array([[2], [4], [8]]),
+        np.array([[2, 4, 8]]),
+    ],
+    ids=["list", "array", "column-vector", "row-vector"],
+)
+def test_plot_1d(data: npt.ArrayLike) -> None:
+    """Vectors use generated x coordinates regardless of their storage shape."""
     with FFig(show=SHOW) as fig:
-        fig.plot(mat)
-        assert len(fig.current_axis._children) == 3, (  # noqa: SLF001
-            "Plot with matrix shape (4, 8) should generate three lines!"
-        )
+        lines = fig.plot(data)
+        assert len(lines) == 1
+        np.testing.assert_array_equal(lines[0].get_xdata(), [0, 1, 2])
+        np.testing.assert_array_equal(lines[0].get_ydata(), [2, 4, 8])
+
+
+@pytest.mark.parametrize(
+    ("data", "expected_x", "expected_y"),
+    [
+        pytest.param(
+            np.array([[1, 10, 100, 1000], [2, 20, 200, 2000]]),
+            [1, 2],
+            [[10, 20], [100, 200], [1000, 2000]],
+            id="wide-array",
+        ),
+        pytest.param(
+            [[1, 10, 100], [2, 20, 200], [3, 30, 300]],
+            [1, 2, 3],
+            [[10, 20, 30], [100, 200, 300]],
+            id="square-list",
+        ),
+    ],
+)
+def test_plot_mat(data: npt.ArrayLike, expected_x: list[int], expected_y: list[list[int]]) -> None:
+    """The first column supplies x and every remaining column supplies one dataset."""
+    with FFig(show=SHOW) as fig:
+        lines = fig.plot(data, "--")
+        assert len(lines) == len(expected_y)
+        for line, values in zip(lines, expected_y, strict=True):
+            np.testing.assert_array_equal(line.get_xdata(), expected_x)
+            np.testing.assert_array_equal(line.get_ydata(), values)
+            assert line.get_linestyle() == "--"
 
 
 def test_plot_list() -> None:
@@ -184,15 +207,41 @@ def test_fill_between(plot_method: str) -> None:
         np.testing.assert_allclose(poly.get_facecolor(), [mpl.colors.to_rgba("red", alpha=0.1)])
 
 
-def test_plot_matrix_transpose() -> None:
-    """Test plot with matrix that needs transpose (more rows than columns)."""
+def test_plot_matrix_columns() -> None:
+    """Tall matrices retain their sample rows without inferred transposition."""
     with FFig(show=SHOW) as fig:
-        # 5 rows, 3 columns. Should transpose to 3 rows (1st is x, 2nd and 3rd are y).
-        data = RNG.standard_normal((5, 3))
+        data = np.array([[1, 10, 100], [2, 20, 200], [3, 30, 300], [4, 40, 400]])
         lines = fig.plot(data)
-        # 3 rows means 1 x-row and 2 y-rows -> 2 lines
         assert len(lines) == 2
-        assert len(fig.handle_plot) == 2
+        np.testing.assert_array_equal(lines[0].get_xdata(), [1, 2, 3, 4])
+        np.testing.assert_array_equal(lines[0].get_ydata(), [10, 20, 30, 40])
+        np.testing.assert_array_equal(lines[1].get_ydata(), [100, 200, 300, 400])
+
+
+@pytest.mark.parametrize(
+    ("x", "y", "expected_coordinates"),
+    [
+        (
+            np.array([[1, 10], [2, 20], [3, 30]]),
+            [4, 5, 6],
+            [([1, 2, 3], [4, 5, 6]), ([10, 20, 30], [4, 5, 6])],
+        ),
+        (np.array([[1, 10]]), np.array([[4, 40]]), [([1], [4]), ([10], [40])]),
+    ],
+    ids=["shared-y", "single-sample-columns"],
+)
+def test_plot_explicit_matrix_coordinates(
+    x: npt.ArrayLike,
+    y: npt.ArrayLike,
+    expected_coordinates: list[tuple[list[int], list[int]]],
+) -> None:
+    """Explicit x/y arguments retain Matplotlib's multiple-column coordinate semantics."""
+    with FFig(show=SHOW) as fig:
+        lines = fig.plot(x, y)
+        assert len(lines) == len(expected_coordinates)
+        for line, (expected_x, expected_y) in zip(lines, expected_coordinates, strict=True):
+            np.testing.assert_array_equal(line.get_xdata(), expected_x)
+            np.testing.assert_array_equal(line.get_ydata(), expected_y)
 
 
 def test_plot_dataframe_index_name() -> None:

@@ -129,7 +129,7 @@ def test_subplot2x2(tmpdir: str) -> None:
     fig.scatter(test_data, test_data)
     fig.set_current_axis(3)  # jump to last subplot
     assert fig.subplot_index == 3, "Current axe number should be 3"
-    fig.plot(test_data)
+    fig.plot(test_data.T)
     fig.save(test_file)
     fig.close()
     assert test_file.is_file(), "File not created!"

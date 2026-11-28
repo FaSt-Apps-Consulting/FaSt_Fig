@@ -47,7 +47,7 @@ __email__ = "fast@fast-apps.de"
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Final, Self
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -83,7 +83,8 @@ except ImportError:
 type DataLike = npt.ArrayLike | pd.DataFrame | pd.Series | pd.Index
 
 
-MAT_EXAMPLE = np.array([[1, 2, 3, 4, 5, 6, 7], [1, 0, 3, 2, 4, 6, 6], [0, 2, 2, 3, 4, 5, 4]])
+MATRIX_NDIM: Final = 2
+MAT_EXAMPLE = np.array([[1, 2, 3, 4, 5, 6, 7], [1, 0, 3, 2, 4, 6, 6], [0, 2, 2, 3, 4, 5, 4]]).T
 
 
 # %%
@@ -480,8 +481,12 @@ class FFig:
         Parameters
         ----------
         data : array-like or DataFrame
-            If array-like: First row is used as x-values for all other rows
-            If DataFrame: Index is used as x-values, each column as separate line
+            Vectors, including single-row and single-column arrays, are y-values
+            with generated x coordinates. For a 2D array, the first column is x
+            and each remaining column is a dataset; orientation is never inferred
+            from shape. Supply row-oriented data transposed.
+            If DataFrame: Index is used as x-values, each column as separate line.
+            With explicit x/y arguments, Matplotlib's coordinate semantics apply.
         *args : DataLike
             Additional positional arguments passed to matplotlib's plot function
             Common usage includes format strings like 'ro' for red circles
@@ -516,12 +521,13 @@ class FFig:
                 self.set_xlabel(data.index.name)
         else:
             data_array = np.asanyarray(data)
-            if np.ndim(data_array) > 1:
-                if np.shape(data_array)[0] > np.shape(data_array)[1]:
-                    data_array = data_array.T
-                for imat in data_array[1:]:
+            packed_data = not args or isinstance(args[0], str)
+            if packed_data and data_array.ndim == MATRIX_NDIM and 1 in data_array.shape:
+                data_array = data_array.reshape(-1)
+            if packed_data and data_array.ndim == MATRIX_NDIM:
+                for column in data_array.T[1:]:
                     with self._color_manager.track_artists(self.current_axis):
-                        lines = self.current_axis.plot(data_array[0, :], imat, *args, **kwargs)
+                        lines = self.current_axis.plot(data_array[:, 0], column, *args, **kwargs)
                     plot_objects.extend(lines)
             elif (
                 len(args) > 0

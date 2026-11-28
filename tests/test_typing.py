@@ -55,7 +55,7 @@ if PANDAS_AVAILABLE:
 
 
 @pytest.mark.parametrize("data", X_1D)
-def test_plot_accepts_1d_containers(data: object) -> None:
+def test_plot_accepts_1d_containers(data: class_ffig.DataLike) -> None:
     """Each 1-D container must produce exactly one line."""
     with FFig(show=SHOW) as fig:
         assert len(fig.plot(data)) == 1
@@ -64,14 +64,13 @@ def test_plot_accepts_1d_containers(data: object) -> None:
 @pytest.mark.parametrize(
     ("data", "expected_lines"),
     [
-        pytest.param(np.arange(1.0, 13.0).reshape(3, 4), 2, id="ndarray-3x4"),
-        # More rows than columns: must be transposed (3 x-row candidates -> 2 lines).
-        pytest.param(np.arange(1.0, 13.0).reshape(4, 3), 2, id="ndarray-4x3-transposed"),
-        pytest.param([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], 1, id="nested-list"),
+        pytest.param(np.arange(1.0, 13.0).reshape(3, 4), 3, id="ndarray-3x4"),
+        pytest.param(np.arange(1.0, 13.0).reshape(4, 3), 2, id="ndarray-4x3"),
+        pytest.param([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], 2, id="nested-list"),
     ],
 )
-def test_plot_accepts_2d_containers(data: object, expected_lines: int) -> None:
-    """2-D containers must plot row-wise, transposing when needed."""
+def test_plot_accepts_2d_containers(data: class_ffig.DataLike, expected_lines: int) -> None:
+    """2-D containers use the first column as x and the remaining columns as datasets."""
     with FFig(show=SHOW) as fig:
         assert len(fig.plot(data)) == expected_lines
 
@@ -86,7 +85,7 @@ def test_plot_accepts_dataframe() -> None:
 
 
 @pytest.mark.parametrize("z", Z_2D)
-def test_surface_routines_accept_2d_containers(z: object) -> None:
+def test_surface_routines_accept_2d_containers(z: class_ffig.DataLike) -> None:
     """pcolor, pcolor_log, pcolor_square and contour must accept any 2-D container."""
     with FFig(show=SHOW) as fig:
         fig.pcolor(z)
