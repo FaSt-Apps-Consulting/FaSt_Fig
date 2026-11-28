@@ -193,11 +193,15 @@ their generated artists afterward. Delegated calls are intercepted only for
 recognized plotting and data-artist insertion methods, plus `cla()` to restore
 the configured cycle after clearing an axis.
 
-Other delegated calls, including getters, setters, and axes creation, retain
-their original bound methods, arguments, and results. For example,
-`fig.set_title.__self__` is still `fig.current_axis`. Direct calls through
-`fig.current_axis` and custom plotting extensions remain available but bypass
-automatic color tracking.
+Plotting and selected text/axes-creation calls also run with this figure's
+font and line defaults. These scoped calls preserve native arguments, results,
+and metadata; `__wrapped__` exposes the underlying method. For example,
+`set_title()`, `text()`, and `twinx()` use the figure's defaults without resetting
+its color cycles. Getters and ordinary setters retain their native bound methods.
+
+Direct calls through `fig.current_axis` and other raw Matplotlib handles remain
+available but bypass automatic style scoping and color tracking. Custom plotting
+extensions also bypass these automatic features.
 
 `fig.set_cycle(...)` remains the public entry point; `ColorManager` owns its
 validation and cycle configuration.
@@ -219,6 +223,13 @@ Each preset defines:
 - `fontfamily`: Font family (serif or sans-serif)
 - `fontsize`: Font size in points
 - `linewidth`: Line width in points
+
+Font and line defaults belong to each FFig. Creating another figure, selecting
+subplots, or clearing and recreating axes does not replace them. Relevant FFig
+calls temporarily apply these defaults and restore the surrounding Matplotlib
+configuration afterward, including when a call raises an error. Explicit styling
+arguments, such as `plot(..., linewidth=4)` or `set_title(..., fontsize=15)`, take
+precedence over the template.
 
 You can use presets in three ways:
 

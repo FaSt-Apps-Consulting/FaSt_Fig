@@ -57,6 +57,7 @@ from packaging import version
 
 from . import presets
 from ._colors import AXES_PLOT_METHODS, ColorManager
+from ._style import AXES_STYLE_METHODS, FIGURE_STYLE_METHODS, scoped, with_style
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, MutableMapping, Sequence
@@ -232,10 +233,14 @@ class FFig:
         for key in ["width", "height", "fontfamily", "fontsize", "linewidth"]:
             kwargs.setdefault(key, self.presets[self.template][key])
 
-        # Apply parameters to matplotlib
-        mpl.rc("font", size=kwargs["fontsize"])
-        mpl.rc("font", family=kwargs["fontfamily"])
-        mpl.rc("lines", linewidth=kwargs["linewidth"])
+        # Validate and retain defaults without changing surrounding Matplotlib figures.
+        self._style = mpl.RcParams(
+            {
+                "font.size": kwargs["fontsize"],
+                "font.family": kwargs["fontfamily"],
+                "lines.linewidth": kwargs["linewidth"],
+            }
+        )
 
         self._color_manager = ColorManager(
             self.presets["colors"], self.presets["color_seq"], self.presets["linestyle_seq"]
@@ -253,7 +258,8 @@ class FFig:
         self.linewidth = kwargs["linewidth"]
 
         # Create figure
-        self.handle_fig = plt.figure()
+        with mpl.rc_context(self._style):
+            self.handle_fig = plt.figure()
         self.handle_fig.set_size_inches(kwargs["width"] / 2.54, kwargs["height"] / 2.54)
         self.subplot(
             nrows=nrows,
@@ -266,12 +272,16 @@ class FFig:
         )
 
     def __getattr__(self: FFig, item: str):  # noqa: ANN204
-        """Forward attributes unchanged except for plotting and axis-clear tracking."""
+        """Forward native calls with scoped artist styling and separate color tracking."""
         # Check attributes of current_axis
         if hasattr(self.current_axis, item):
             attribute = getattr(self.current_axis, item)
-            if callable(attribute) and (item in AXES_PLOT_METHODS or item == "cla"):
-                return self._color_manager.track_plot(self.current_axis, attribute)
+            if callable(attribute):
+                tracks_plot = item in AXES_PLOT_METHODS or item == "cla"
+                if tracks_plot:
+                    attribute = self._color_manager.track_plot(self.current_axis, attribute)
+                if tracks_plot or item in AXES_STYLE_METHODS:
+                    attribute = scoped(attribute, self._style)
             return attribute
 
         # Check attributes of handle_plt
@@ -284,7 +294,10 @@ class FFig:
 
         # Check attributes of handle_fig
         if hasattr(self.handle_fig, item):
-            return getattr(self.handle_fig, item)
+            attribute = getattr(self.handle_fig, item)
+            if callable(attribute) and item in FIGURE_STYLE_METHODS:
+                return scoped(attribute, self._style)
+            return attribute
 
         msg = f"'{item}' cannot be processed as axis or figure property.'"
         raise AttributeError(msg)
@@ -415,6 +428,7 @@ class FFig:
 
         self.set_current_axis(index=index)
 
+    @with_style
     def _create_axes(self) -> None:
         """Create the configured subplot grid and install this figure's color cycles."""
         self.handle_axis = self.handle_fig.subplots(
@@ -427,6 +441,7 @@ class FFig:
         self._color_manager.reset()
         self._color_manager.apply(self.handle_fig.axes)
 
+    @with_style
     def bar_plot(self: FFig, *args: DataLike, **kwargs: DataLike) -> BarContainer:
         """Create a bar plot.
 
@@ -470,6 +485,7 @@ class FFig:
             self.handle_bar = self.current_axis.bar(*args, **kwargs)
         return self.handle_bar
 
+    @with_style
     def plot(
         self: FFig,
         data: DataLike = MAT_EXAMPLE,
@@ -602,6 +618,7 @@ class FFig:
         self.current_axis.set_yscale("log")
         return lines
 
+    @with_style
     def fill_between(
         self: FFig,
         *args: DataLike,
@@ -667,6 +684,7 @@ class FFig:
         """
         return self._color_manager.get_next_color(self.current_axis)
 
+    @with_style
     def pcolor(
         self: FFig,
         *args: DataLike,
@@ -709,6 +727,7 @@ class FFig:
             self.handle_surface = self.current_axis.pcolormesh(*args, **kwargs)
         return self.handle_surface
 
+    @with_style
     def pcolor_log(
         self: FFig,
         *args: DataLike,
@@ -760,6 +779,7 @@ class FFig:
             self.handle_surface = self.current_axis.pcolormesh(*args, **kwargs)
         return self.handle_surface
 
+    @with_style
     def pcolor_square(
         self: FFig,
         *args: DataLike,
@@ -805,6 +825,7 @@ class FFig:
         self.current_axis.set_yticks([])
         return self.handle_surface
 
+    @with_style
     def contour(
         self: FFig,
         *args: DataLike,
@@ -842,6 +863,7 @@ class FFig:
             self.handle_surface = self.current_axis.contour(*args, **kwargs)
         return self.handle_surface
 
+    @with_style
     def scatter(
         self: FFig,
         *args: DataLike,
@@ -887,6 +909,7 @@ class FFig:
             self.handle_surface = self.current_axis.scatter(*args, **kwargs)
         return self.handle_surface
 
+    @with_style
     def colorbar(
         self: FFig,
         *args: float | str | bool,
@@ -1052,6 +1075,7 @@ class FFig:
         except (ValueError, TypeError):
             self.logger.exception("Error setting y limits")
 
+    @with_style
     def legend(
         self: FFig,
         *args: float | str | bool,
@@ -1158,6 +1182,7 @@ class FFig:
         except (ValueError, TypeError):
             self.logger.exception("set_cycle(): Cannot set cycle for color and linestyle")
 
+    @with_style
     def _apply_title(self: FFig) -> None:
         """Apply the configured figure title, if any.
 
@@ -1176,6 +1201,7 @@ class FFig:
         else:
             self.set_title(self.title)
 
+    @with_style
     def set_parameters(self: FFig) -> None:
         """Set figure parameters for optimal layout.
 

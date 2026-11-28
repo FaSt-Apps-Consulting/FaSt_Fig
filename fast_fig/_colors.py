@@ -29,7 +29,7 @@ type ColorArtist = Line2D | Collection | Patch | AxesImage
 _BYTE_MAX: Final = 255
 _RGBA_CHANNELS: Final = 4
 
-# Only native drawing entry points belong here; ordinary axes methods stay unwrapped.
+# Only data-artist entry points belong here; font styling is handled separately.
 AXES_PLOT_METHODS: Final[frozenset[str]] = frozenset(
     [
         "add_artist",

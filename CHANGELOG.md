@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Isolate each figure's font and line defaults instead of changing global Matplotlib settings. Plotting and selected text/axes-creation calls use scoped defaults, with explicit artist arguments taking precedence.
 - Breaking: 2D array input to `plot()`, `semilogx()`, and `semilogy()` now uses the first column as x and the remaining columns as datasets. Transpose row-oriented data explicitly; orientation is no longer guessed from shape.
 - Treat single-row and single-column arrays as vectors with generated x coordinates.
 - Preserve Matplotlib coordinate semantics when explicit x/y arguments are supplied.

@@ -107,7 +107,6 @@ def test_getattr_delegation() -> None:
     "method",
     [
         "get_title",
-        "set_title",
         "get_xlabel",
         "set_xlabel",
         "get_xlim",
@@ -118,7 +117,6 @@ def test_getattr_delegation() -> None:
         "set_facecolor",
         "tick_params",
         "format_coord",
-        "twinx",
     ],
 )
 def test_non_plot_delegation_preserves_bound_methods(method: str) -> None:
@@ -129,6 +127,17 @@ def test_non_plot_delegation_preserves_bound_methods(method: str) -> None:
         assert forwarded == native
         assert forwarded.__self__ is fig.current_axis
         assert forwarded.__func__ is native.__func__
+
+
+@pytest.mark.parametrize("method", ["set_title", "twinx"])
+def test_style_delegation_preserves_native_metadata(method: str) -> None:
+    """Scoped artist-creation calls expose the native method through their metadata."""
+    with FFig(show=SHOW) as fig:
+        native = getattr(fig.current_axis, method)
+        forwarded = getattr(fig, method)
+        assert forwarded.__wrapped__ == native
+        assert forwarded.__name__ == native.__name__
+        assert forwarded.__doc__ == native.__doc__
 
 
 @pytest.mark.parametrize(("method", "args"), [("get_title", ()), ("set_title", ("Title",))])
