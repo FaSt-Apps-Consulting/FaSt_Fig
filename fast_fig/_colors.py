@@ -196,9 +196,9 @@ class ColorManager:
             self._axes.add(axis)
 
     def reset(self) -> None:
-        """Forget cleared plots and restart the configured cycles."""
+        """Forget cleared plots and axes before rebuilding the figure."""
         self._color_history.clear()
-        self.apply(tuple(self._axes))
+        self._axes.clear()
 
     def get_next_color(self, axis: Axes) -> npt.ArrayLike:
         """Advance Matplotlib's line cycle without generating a plotted color."""
@@ -222,15 +222,11 @@ class ColorManager:
 
     def track_plot[**P, T](self, axis: Axes, method: Callable[P, T]) -> Callable[P, T]:
         """Adapt a delegated plotting method while preserving its result."""
-        clears_axis = method in (axis.cla, axis.clear)
 
         @wraps(method)
         def tracked(*args: P.args, **kwargs: P.kwargs) -> T:
             with self.track_artists(axis):
-                result = method(*args, **kwargs)
-            if clears_axis:
-                self.apply((axis,))
-            return result
+                return method(*args, **kwargs)
 
         return tracked
 

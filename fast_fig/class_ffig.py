@@ -48,6 +48,7 @@ __email__ = "fast@fast-apps.de"
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, Self
+from weakref import ref
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -63,7 +64,9 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, MutableMapping, Sequence
     from types import TracebackType
     from typing import Literal
+    from weakref import ReferenceType
 
+    from matplotlib.axes import Axes
     from matplotlib.collections import PathCollection, PolyCollection, QuadMesh
     from matplotlib.colorbar import Colorbar
     from matplotlib.container import BarContainer
@@ -252,9 +255,10 @@ class FFig:
         self.subplot_index = 0
         self.subplot_nrows = nrows
         self.subplot_ncols = ncols
-        self.handle_bar = None
-        self.handle_plot = None
-        self.handle_surface = None
+        self.handle_bar: BarContainer | None = None
+        self.handle_plot: list[Line2D] | None = None
+        self.handle_surface: QuadMesh | QuadContourSet | PathCollection | None = None
+        self._colorbars: dict[Axes, list[ReferenceType[Colorbar]]] = {}
         self.linewidth = kwargs["linewidth"]
 
         # Create figure
@@ -277,7 +281,7 @@ class FFig:
         if hasattr(self.current_axis, item):
             attribute = getattr(self.current_axis, item)
             if callable(attribute):
-                tracks_plot = item in AXES_PLOT_METHODS or item == "cla"
+                tracks_plot = item in AXES_PLOT_METHODS
                 if tracks_plot:
                     attribute = self._color_manager.track_plot(self.current_axis, attribute)
                 if tracks_plot or item in AXES_STYLE_METHODS:
@@ -431,6 +435,8 @@ class FFig:
     @with_style
     def _create_axes(self) -> None:
         """Create the configured subplot grid and install this figure's color cycles."""
+        self._reset_plot_handles()
+        self._color_manager.reset()
         self.handle_axis = self.handle_fig.subplots(
             nrows=self.subplot_nrows,
             ncols=self.subplot_ncols,
@@ -438,7 +444,6 @@ class FFig:
             sharey=self.subplot_sharey,
         )
         self.handle_fig.subplots_adjust(wspace=self.subplot_wspace, hspace=self.subplot_hspace)
-        self._color_manager.reset()
         self._color_manager.apply(self.handle_fig.axes)
 
     @with_style
@@ -912,15 +917,19 @@ class FFig:
     @with_style
     def colorbar(
         self: FFig,
-        *args: float | str | bool,
+        cax: Axes | None = None,
+        *,
+        use_gridspec: bool = True,
         **kwargs: float | str | bool,
     ) -> Colorbar:
         """Add a colorbar to the current plot.
 
         Parameters
         ----------
-        *args : float | str | bool
-            Arguments passed to matplotlib's colorbar
+        cax : Axes | None, optional
+            Axes for the colorbar, otherwise created beside the current subplot.
+        use_gridspec : bool, optional
+            Place an automatically created colorbar using the subplot's gridspec.
         **kwargs : float | str | bool
             Keyword arguments passed to colorbar. Common ones:
             - label : str
@@ -933,13 +942,31 @@ class FFig:
         mpl.colorbar.Colorbar
             The colorbar object
 
+        Raises
+        ------
+        ValueError
+            If the latest surface is missing or no longer belongs to the current subplot.
+
         Example
         -------
         >>> fig.pcolor(data)
         >>> fig.colorbar(label='Values')
 
         """
-        return self.handle_fig.colorbar(*args, self.handle_surface, ax=self.current_axis, **kwargs)
+        surface = self.handle_surface
+        if (
+            surface is None
+            or surface.axes is not self.current_axis
+            or self.current_axis not in self.handle_fig.axes
+        ):
+            msg = "No live surface is available on the current subplot for a colorbar"
+            raise ValueError(msg)
+        colorbar = self.handle_fig.colorbar(
+            surface, cax=cax, ax=self.current_axis, use_gridspec=use_gridspec, **kwargs
+        )
+        if cax is None:
+            self._colorbars.setdefault(self.current_axis, []).append(ref(colorbar))
+        return colorbar
 
     def grid(
         self: FFig,
@@ -1389,18 +1416,55 @@ class FFig:
 
         return saved_files
 
-    def clear(self: FFig, *args: float | str | bool, **kwargs: float | str | bool) -> bool:
+    def _reset_plot_handles(self, axis: Axes | None = None) -> None:
+        """Discard handles cleared from one axis, or all handles when rebuilding the grid."""
+        if axis is None:
+            self._colorbars.clear()
+        if axis is None or (
+            self.handle_plot is not None
+            and all(line.axes is None or line.axes is axis for line in self.handle_plot)
+        ):
+            self.handle_plot = None
+        if axis is None or (
+            self.handle_bar is not None
+            and all(patch.axes is None or patch.axes is axis for patch in self.handle_bar.patches)
+        ):
+            self.handle_bar = None
+        if axis is None or (
+            self.handle_surface is not None
+            and (self.handle_surface.axes is None or self.handle_surface.axes is axis)
+        ):
+            self.handle_surface = None
+
+    @with_style
+    def cla(self) -> None:
+        """Clear only the current subplot, discard its handles, and restart its cycle."""
+        axis = self.current_axis
+        for reference in self._colorbars.pop(axis, []):
+            colorbar = reference()
+            if colorbar is not None and colorbar.ax in self.handle_fig.axes:
+                colorbar.remove()
+        axis.cla()
+        self._reset_plot_handles(axis)
+        self._color_manager.apply((axis,))
+
+    def clf(self, *args: bool, **kwargs: bool) -> None:
+        """Rebuild the figure; forward native ``keep_observers=False`` arguments."""
+        self.clear(*args, **kwargs)
+
+    def clear(self: FFig, *args: bool, **kwargs: bool) -> bool:
         """Clear figure content to reuse the figure.
 
-        Clears all plots and axes but maintains the figure object,
-        allowing it to be reused for new plots.
+        Clears all plots, colorbars, and stored artist handles, then recreates
+        the configured subplot grid with its selection, sharing, spacing,
+        styles, and cycles intact.
 
         Parameters
         ----------
-        *args : float | str | bool
-            Arguments passed to matplotlib's clf()
-        **kwargs : float | str | bool
-            Keyword arguments passed to matplotlib's clf()
+        *args : bool
+            Positional keep_observers flag passed to matplotlib's clf().
+        **kwargs : bool
+            Keyword keep_observers flag passed to matplotlib's clf().
 
         Returns
         -------

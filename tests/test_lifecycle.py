@@ -29,23 +29,41 @@ def test_context_manager() -> None:
 
 
 @pytest.mark.parametrize(("nrows", "ncols", "index"), [(1, 1, 0), (2, 2, 3)])
-def test_clear(nrows: int, ncols: int, index: int) -> None:
+@pytest.mark.parametrize(("clear_method", "expected_result"), [("clear", True), ("clf", None)])
+def test_clear(
+    nrows: int, ncols: int, index: int, clear_method: str, *, expected_result: bool | None
+) -> None:
     """Clearing restores attached axes and preserves the selected subplot."""
-    fig = FFig(nrows=nrows, ncols=ncols, show=SHOW)
+    fig = FFig(nrows=nrows, ncols=ncols, sharex=True, sharey=True, show=SHOW)
+    fig.set_cycle({"red": "red"}, ["red"], ["--"])
     fig.subplot(index)
     fig.plot([1, 2, 3])
     assert len(fig.current_axis._children) == 1, "Plot should generate one line"  # noqa: SLF001
 
     # Test successful clear
-    success = fig.clear()
-    assert success is True, "Clear should return True on success"
+    success = getattr(fig, clear_method)(keep_observers=True)
+    assert success is expected_result
     assert len(fig.handle_fig.axes) == nrows * ncols
     assert fig.current_axis in fig.handle_fig.axes
     assert fig.subplot_index == index
     assert len(fig.current_axis._children) == 0, "Clear should remove all plot elements"  # noqa: SLF001
 
     # Test reuse after clear
-    fig.plot([4, 5, 6])
+    line = fig.plot([4, 5, 6])[0]
+    assert line.axes in fig.handle_fig.axes
+    assert line.get_linestyle() == "--"
+    assert to_rgba(line.get_color()) == to_rgba("red")
+    if nrows * ncols > 1:
+        assert (
+            fig.handle_axis[0, 0]
+            .get_shared_x_axes()
+            .joined(fig.handle_axis[0, 0], fig.current_axis)
+        )
+        assert (
+            fig.handle_axis[0, 0]
+            .get_shared_y_axes()
+            .joined(fig.handle_axis[0, 0], fig.current_axis)
+        )
     assert len(fig.current_axis._children) == 1, "Should be able to plot after clear"  # noqa: SLF001
     fig.close()
 
@@ -163,9 +181,9 @@ def test_delegated_setter_returns_the_original_artist() -> None:
 def test_getattr_delegation_boost() -> None:
     """Test __getattr__ delegation to various handles."""
     with FFig(show=SHOW) as fig:
-        fig.plot([1, 2, 3])
+        lines = fig.plot([1, 2, 3])
         # Delegate to handle_plot (list of lines)
-        assert fig.count(fig.handle_plot[0]) == 1  # list.count()
+        assert fig.count(lines[0]) == 1  # list.count()
 
         # Delegate to handle_axis (numpy array of axes or single axis)
         assert fig.get_xlim() is not None
@@ -182,7 +200,7 @@ def test_error_handling_logging(caplog: pytest.LogCaptureFixture) -> None:
     """Test that exceptions in try-except blocks are logged."""
     with FFig(show=SHOW) as fig:
         # Mock tight_layout to fail
-        def fail_tight_layout() -> None:
+        def fail_tight_layout(**_kwargs: float | tuple[float, float, float, float] | None) -> None:
             msg = "Mock failure"
             raise ValueError(msg)
 

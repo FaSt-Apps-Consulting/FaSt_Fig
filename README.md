@@ -151,6 +151,24 @@ the configured cycle, while merely selecting another subplot preserves its
 position. Clearing the figure recreates its configured subplot grid and keeps
 the selected subplot available for drawing.
 
+### Clearing and reusing figures
+
+- `clear()` rebuilds the whole subplot grid and returns whether clearing succeeded.
+- `clf(keep_observers=False)` uses the same figure reset and returns `None`.
+- `cla()` clears only the selected subplot and returns `None`.
+
+Whole-figure clearing preserves the grid configuration, selected subplot,
+sharing, spacing, styles, and configured cycles. Axis clearing leaves other
+subplots and their cycle positions intact. Both discard handles to cleared
+line, bar, and surface data; replacing the subplot grid also discards old handles.
+Axis clearing also removes colorbar axes automatically created for its data.
+Explicitly supplied `cax` axes remain caller-managed.
+
+`colorbar()` requires the latest surface to remain attached to the current
+subplot in this figure. Missing, removed, or cleared surfaces, and surfaces
+from another subplot, raise `ValueError` instead of producing a misleading
+colorbar. Create a new surface on the selected subplot before adding its colorbar.
+
 ## DataFrame Support
 
 FaSt_Fig has built-in support for pandas DataFrames:
@@ -189,9 +207,9 @@ fig.handle_axis[0].set_title("First subplot")  # Access any subplot
 These handles provide full access to matplotlib's functionality when needed.
 
 FFig's own plotting methods call the original axes methods directly and record
-their generated artists afterward. Delegated calls are intercepted only for
-recognized plotting and data-artist insertion methods, plus `cla()` to restore
-the configured cycle after clearing an axis.
+their generated artists afterward. Color tracking intercepts only recognized
+plotting and data-artist insertion methods. FFig owns `clear()`, `clf()`, and
+`cla()` so clearing also updates its stored state and configured cycles.
 
 Plotting and selected text/axes-creation calls also run with this figure's
 font and line defaults. These scoped calls preserve native arguments, results,
