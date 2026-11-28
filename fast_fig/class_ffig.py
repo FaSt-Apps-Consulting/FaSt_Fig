@@ -318,8 +318,11 @@ class FFig:
 
     @property
     def last_color(self) -> npt.ArrayLike:
-        """Return the final generated plot color, resolving colormaps before drawing."""
-        return self._color_manager.last_color
+        """Return the last primary dataset color on the currently selected subplot."""
+        if self.current_axis not in self.handle_fig.axes:
+            msg = "No plot exists yet to get color on this subplot"
+            raise ValueError(msg)
+        return self._color_manager.last_color(self.current_axis)
 
     def set_current_axis(self: FFig, index: int | None = None) -> None:
         """Set current axis index."""
@@ -486,8 +489,9 @@ class FFig:
         >>> fig.bar_plot([1, 2], [4, 5], bottom=[1, 1])  # Stacked bars
 
         """
-        with self._color_manager.track_artists(self.current_axis):
-            self.handle_bar = self.current_axis.bar(*args, **kwargs)
+        self.handle_bar = self._color_manager.track_plot(self.current_axis, self.current_axis.bar)(
+            *args, **kwargs
+        )
         return self.handle_bar
 
     @with_style
@@ -526,14 +530,13 @@ class FFig:
         if PANDAS_AVAILABLE and isinstance(data, pd.DataFrame):
             # Plot each column of the DataFrame
             for column in data.columns:
-                with self._color_manager.track_artists(self.current_axis):
-                    lines = self.current_axis.plot(
-                        data.index,
-                        data[column],
-                        *args,
-                        label=column,
-                        **kwargs,
-                    )
+                lines = self._color_manager.track_plot(self.current_axis, self.current_axis.plot)(
+                    data.index,
+                    data[column],
+                    *args,
+                    label=column,
+                    **kwargs,
+                )
                 plot_objects.extend(lines)
             # Set x-label based on index type
             if isinstance(data.index, pd.DatetimeIndex):
@@ -547,8 +550,9 @@ class FFig:
                 data_array = data_array.reshape(-1)
             if packed_data and data_array.ndim == MATRIX_NDIM:
                 for column in data_array.T[1:]:
-                    with self._color_manager.track_artists(self.current_axis):
-                        lines = self.current_axis.plot(data_array[:, 0], column, *args, **kwargs)
+                    lines = self._color_manager.track_plot(
+                        self.current_axis, self.current_axis.plot
+                    )(data_array[:, 0], column, *args, **kwargs)
                     plot_objects.extend(lines)
             elif (
                 len(args) > 0
@@ -556,12 +560,14 @@ class FFig:
                 and all(np.shape(entry) == np.shape(data_array) for entry in args[0])
             ):
                 for y in args[0]:
-                    with self._color_manager.track_artists(self.current_axis):
-                        lines = self.current_axis.plot(data_array, y, *args[1:], **kwargs)
+                    lines = self._color_manager.track_plot(
+                        self.current_axis, self.current_axis.plot
+                    )(data_array, y, *args[1:], **kwargs)
                     plot_objects.extend(lines)
             else:
-                with self._color_manager.track_artists(self.current_axis):
-                    lines = self.current_axis.plot(data_array, *args, **kwargs)
+                lines = self._color_manager.track_plot(self.current_axis, self.current_axis.plot)(
+                    data_array, *args, **kwargs
+                )
                 plot_objects.extend(lines)
 
         self.handle_plot = plot_objects
@@ -666,14 +672,13 @@ class FFig:
         """
         if color is None:
             color = self.last_color
-        with self._color_manager.track_artists(self.current_axis):
-            return self.current_axis.fill_between(
-                *args,
-                color=color,
-                alpha=alpha,
-                linewidth=linewidth,
-                **kwargs,
-            )
+        return self._color_manager.track_plot(self.current_axis, self.current_axis.fill_between)(
+            *args,
+            color=color,
+            alpha=alpha,
+            linewidth=linewidth,
+            **kwargs,
+        )
 
     def get_next_color(self) -> npt.ArrayLike:
         """Return next color code used for plot.
@@ -728,8 +733,9 @@ class FFig:
 
         """
         kwargs.setdefault("cmap", "nipy_spectral")
-        with self._color_manager.track_artists(self.current_axis):
-            self.handle_surface = self.current_axis.pcolormesh(*args, **kwargs)
+        self.handle_surface = self._color_manager.track_plot(
+            self.current_axis, self.current_axis.pcolormesh
+        )(*args, **kwargs)
         return self.handle_surface
 
     @with_style
@@ -780,8 +786,9 @@ class FFig:
         if vmax is not None:
             kwargs_log["vmax"] = vmax
         kwargs["norm"] = mpl.colors.LogNorm(**kwargs_log)
-        with self._color_manager.track_artists(self.current_axis):
-            self.handle_surface = self.current_axis.pcolormesh(*args, **kwargs)
+        self.handle_surface = self._color_manager.track_plot(
+            self.current_axis, self.current_axis.pcolormesh
+        )(*args, **kwargs)
         return self.handle_surface
 
     @with_style
@@ -822,8 +829,9 @@ class FFig:
 
         """
         kwargs.setdefault("cmap", "nipy_spectral")
-        with self._color_manager.track_artists(self.current_axis):
-            self.handle_surface = self.current_axis.pcolormesh(*args, **kwargs)
+        self.handle_surface = self._color_manager.track_plot(
+            self.current_axis, self.current_axis.pcolormesh
+        )(*args, **kwargs)
         self.current_axis.axis("off")
         self.current_axis.set_aspect("equal")
         self.current_axis.set_xticks([])
@@ -864,8 +872,9 @@ class FFig:
         >>> fig.contour(z, levels=[0.2, 0.5, 0.8], colors='black')
 
         """
-        with self._color_manager.track_artists(self.current_axis):
-            self.handle_surface = self.current_axis.contour(*args, **kwargs)
+        self.handle_surface = self._color_manager.track_plot(
+            self.current_axis, self.current_axis.contour
+        )(*args, **kwargs)
         return self.handle_surface
 
     @with_style
@@ -910,8 +919,9 @@ class FFig:
         >>> fig.scatter(x, y, c=colors, s=500*colors, alpha=0.5, cmap='viridis')
 
         """
-        with self._color_manager.track_artists(self.current_axis):
-            self.handle_surface = self.current_axis.scatter(*args, **kwargs)
+        self.handle_surface = self._color_manager.track_plot(
+            self.current_axis, self.current_axis.scatter
+        )(*args, **kwargs)
         return self.handle_surface
 
     @with_style
@@ -1446,7 +1456,7 @@ class FFig:
                 colorbar.remove()
         axis.cla()
         self._reset_plot_handles(axis)
-        self._color_manager.apply((axis,))
+        self._color_manager.reset_axis(axis)
 
     def clf(self, *args: bool, **kwargs: bool) -> None:
         """Rebuild the figure; forward native ``keep_observers=False`` arguments."""

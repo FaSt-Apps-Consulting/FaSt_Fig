@@ -166,12 +166,14 @@ def test_last_color_hollow_artists(plot_method: str) -> None:
 
 
 def test_last_color_across_subplots() -> None:
-    """Selecting an older subplot does not replace the latest generated color."""
+    """Selecting a subplot restores the color of its own last dataset."""
     with FFig(nrows=2, show=SHOW) as fig:
         fig.bar_plot([1, 2], [3, 4], color="red")
         fig.next_axis()
         fig.hist([1, 2, 3], color="green")
         fig.subplot(0)
+        np.testing.assert_allclose(np.asarray(fig.last_color, dtype=float), to_rgba("red"))
+        fig.subplot(1)
         np.testing.assert_allclose(np.asarray(fig.last_color, dtype=float), to_rgba("green"))
 
 
