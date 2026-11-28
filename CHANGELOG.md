@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Relabel whole legend datasets across lines, scatter, and containers; count native entries consistently and collect subplot labels without annotation labels.
+- Fit automatic limits to live lines, collections, patches, and images with zero margin, shared-axis data, preserved inversion, and configurable padding afterward.
 - Isolate nested presets from defaults and caller configuration; reject explicit missing preset files and document configuration precedence and entry replacement.
 - Make `last_color` subplot-local and dataset-based, ignoring caps, baselines, and summary decorations while handling artist removal/movement.
 - Resolve only the final image pixel using full-dataset normalization bounds and image opacity; return independent color values without whole-image RGBA allocation or retention.

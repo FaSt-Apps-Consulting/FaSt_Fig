@@ -54,10 +54,11 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
-from packaging import version
 
 from . import presets
 from ._colors import AXES_PLOT_METHODS, ColorManager
+from ._legends import LegendHandle, relabel
+from ._limits import set_limits
 from ._style import AXES_STYLE_METHODS, FIGURE_STYLE_METHODS, scoped, with_style
 
 if TYPE_CHECKING:
@@ -1012,141 +1013,74 @@ class FFig:
         """
         self.current_axis.grid(*args, color=color, alpha=alpha, **kwargs)
 
-    def set_xlim(self: FFig, xmin: float | list[float] = np.inf, xmax: float = -np.inf) -> None:
-        """Set limits for current x-axis.
+    def set_xlim(self: FFig, xmin: npt.ArrayLike = np.inf, xmax: float = -np.inf) -> None:
+        """Set finite x bounds or tightly fit current data when called without bounds.
 
-        Parameters
-        ----------
-        xmin : float | list[float], optional
-            Minimum x value or [xmin, xmax] list, by default np.inf
-            If np.inf, will use minimum of plotted data
-        xmax : float, optional
-            Maximum x value, by default -np.inf
-            If -np.inf, will use maximum of plotted data
-            Ignored if xmin is a list
-
-        Examples
-        --------
-        >>> fig.set_xlim(0, 1)  # set limits to 0 and 1
-        >>> fig.set_xlim([0, 1])  # same as above
-        >>> fig.set_xlim()  # auto-set to data min and max
-
+        A two-element sequence supplies both bounds. Nonfinite explicit bounds
+        leave that edge unchanged; equal bounds leave the view unchanged.
+        Automatic fitting refreshes live artists, includes shared axes, preserves
+        inversion, and enables x autoscaling with zero margin. Configure padding
+        afterward with ``margins(x=...)``. Invalid inputs are logged.
         """
         try:
-            if np.size(xmin) == 2:  # noqa: PLR2004
-                xmax = xmin[1]
-                xmin = xmin[0]
-            elif xmin == np.inf and xmax == -np.inf:
-                for iline in self.current_axis.lines:
-                    xdata = iline.get_xdata()
-                    xmin = np.minimum(xmin, np.nanmin(xdata))
-                    xmax = np.maximum(xmax, np.nanmax(xdata))
-            if version.parse(mpl.__version__) >= version.parse("3"):
-                if np.isfinite(xmin) and not (
-                    np.isfinite(xmin) and np.isfinite(xmax) and xmin == xmax
-                ):
-                    self.current_axis.set_xlim(left=xmin)
-                if np.isfinite(xmax) and not (
-                    np.isfinite(xmin) and np.isfinite(xmax) and xmin == xmax
-                ):
-                    self.current_axis.set_xlim(right=xmax)
-            else:
-                if np.isfinite(xmin) and not (
-                    np.isfinite(xmin) and np.isfinite(xmax) and xmin == xmax
-                ):
-                    self.current_axis.set_xlim(xmin=xmin)
-                if np.isfinite(xmax) and not (
-                    np.isfinite(xmin) and np.isfinite(xmax) and xmin == xmax
-                ):
-                    self.current_axis.set_xlim(xmax=xmax)
+            set_limits(self.current_axis, "x", (xmin, xmax))
         except (ValueError, TypeError):
             self.logger.exception("Error setting x limits")
 
-    def set_ylim(self: FFig, ymin: float | list[float] = np.inf, ymax: float = -np.inf) -> None:
-        """Set limits for current y-axis.
+    def set_ylim(self: FFig, ymin: npt.ArrayLike = np.inf, ymax: float = -np.inf) -> None:
+        """Set finite y bounds or tightly fit current data when called without bounds.
 
-        Parameters
-        ----------
-        ymin : float | list[float], optional
-            Minimum y value or [ymin, ymax] list, by default np.inf
-            If np.inf, will use minimum of plotted data
-        ymax : float, optional
-            Maximum y value, by default -np.inf
-            If -np.inf, will use maximum of plotted data
-            Ignored if ymin is a list
-
-        Examples
-        --------
-        >>> fig.set_ylim(0, 1)  # set limits to 0 and 1
-        >>> fig.set_ylim([0, 1])  # same as above
-        >>> fig.set_ylim()  # auto-set to data min and max
-
+        Accepts the same bound forms as set_xlim(). Automatic fitting enables
+        y autoscaling with zero margin; ``margins(y=...)`` adds padding afterward.
+        Empty data preserve the view; constant data use Matplotlib's nonsingular
+        expansion. Invalid inputs are logged.
         """
         try:
-            if np.size(ymin) == 2:  # noqa: PLR2004
-                ymax = ymin[1]
-                ymin = ymin[0]
-            elif ymin == np.inf and ymax == -np.inf:
-                for iline in self.current_axis.lines:
-                    ydata = iline.get_ydata()
-                    ymin = np.minimum(ymin, np.nanmin(ydata))
-                    ymax = np.maximum(ymax, np.nanmax(ydata))
-            if version.parse(mpl.__version__) >= version.parse("3"):
-                if np.isfinite(ymin) and not (
-                    np.isfinite(ymin) and np.isfinite(ymax) and ymin == ymax
-                ):
-                    self.current_axis.set_ylim(bottom=ymin)
-                if np.isfinite(ymax) and not (
-                    np.isfinite(ymin) and np.isfinite(ymax) and ymin == ymax
-                ):
-                    self.current_axis.set_ylim(top=ymax)
-            else:
-                if np.isfinite(ymin) and not (
-                    np.isfinite(ymin) and np.isfinite(ymax) and ymin == ymax
-                ):
-                    self.current_axis.set_ylim(ymin=ymin)
-                if np.isfinite(ymax) and not (
-                    np.isfinite(ymin) and np.isfinite(ymax) and ymin == ymax
-                ):
-                    self.current_axis.set_ylim(ymax=ymax)
+            set_limits(self.current_axis, "y", (ymin, ymax))
         except (ValueError, TypeError):
             self.logger.exception("Error setting y limits")
 
     @with_style
     def legend(
         self: FFig,
-        *args: float | str | bool,
-        labels: str | list[str] | None = None,
-        **kwargs: float | str | bool,
+        *args: Sequence[LegendHandle] | Sequence[str],
+        labels: str | Sequence[str] | None = None,
+        **kwargs: float | str | bool | Sequence[LegendHandle] | Sequence[str],
     ) -> None:
         """Insert legend based on labels given in plot(x,y,label='Test1') etc.
 
         Parameters
         ----------
-        *args : float | str | bool
-            Arguments passed to matplotlib's legend
-        labels : str | list[str] | None, optional
-            Labels to assign to the lines in the plot. If provided,
-            overwrites existing labels, by default None
-        **kwargs : float | str | bool
+        *args : sequence
+            Native explicit handles/labels or positional labels.
+        labels : str | Sequence[str] | None, optional
+            Rename supported datasets in native legend order, including unlabeled
+            datasets. A string is one label; the count must match exactly.
+            With explicit handles, labels use Matplotlib's native semantics.
+        **kwargs
             Keyword arguments passed to matplotlib's legend
 
         """
-        if labels is not None:
-            for ilabel, iline in enumerate(self.current_axis.lines):
-                iline.set_label(labels[ilabel])
-        _, labels = self.current_axis.get_legend_handles_labels()
-        if len(labels) != 0:
+        if args or "handles" in kwargs:
+            if labels is not None:
+                kwargs["labels"] = [labels] if isinstance(labels, str) else labels
             self.current_axis.legend(*args, **kwargs)
+            return
+        if labels is not None:
+            relabel(self.current_axis, labels)
+        if self.legend_count():
+            self.current_axis.legend(**kwargs)
+        elif (legend := self.current_axis.get_legend()) is not None:
+            legend.remove()
 
-    def legend_entries(self) -> tuple[list[Line2D], list[str]]:
+    def legend_entries(self) -> tuple[list[LegendHandle], list[str]]:
         """Return handle and labels of legend.
 
         Returns
         -------
-        tuple[list[Line2D], list[str]]
+        tuple[list[Artist | Container], list[str]]
             Tuple containing:
-            - List of Line2D objects representing plot handles
+            - Native artist/container handles, one per legend entry
             - List of strings representing labels
 
         """
@@ -1162,11 +1096,11 @@ class FFig:
             Number of entries in the legend
 
         """
-        handles, _ = self.current_axis.get_legend_handles_labels()
-        return np.size(handles)
+        handles, _ = self.legend_entries()
+        return len(handles)
 
     def get_all_labels(self) -> list[str]:
-        """Get all labels of all axes in the figure.
+        """Get legend-eligible dataset labels in subplot order.
 
         Returns
         -------
@@ -1174,18 +1108,11 @@ class FFig:
             List of all labels
 
         """
-        labels = []
-        if np.shape(self.handle_axis) == ():
-            axis_list = [self.handle_axis]
-        else:
-            axis_list = self.handle_axis.flatten()
-
-        for axis in axis_list:
-            for child in axis.get_children():
-                label = child.get_label()
-                if isinstance(label, str) and label != "" and not label.startswith("_"):
-                    labels.append(label)
-        return labels
+        return [
+            label
+            for axis in np.atleast_1d(self.handle_axis).flat
+            for label in axis.get_legend_handles_labels()[1]
+        ]
 
     def set_cycle(
         self: FFig,

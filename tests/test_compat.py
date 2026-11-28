@@ -5,35 +5,34 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import matplotlib as mpl
+import numpy as np
 import pytest
+from matplotlib.transforms import Bbox
 
 from fast_fig import FFig, class_ffig
 
 if TYPE_CHECKING:
     import pytest
-    from packaging.version import Version
 
 
 SHOW = False
 
 
-def test_mpl_legacy_version_paths(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test legacy Matplotlib version paths."""
-    from packaging import version as pkg_version  # noqa: PLC0415
-
-    class MockVersion:
-        def parse(self, v: str) -> Version:
-            if v == mpl.__version__:
-                return pkg_version.parse("2.9.9")
-            return pkg_version.parse(v)
-
-    monkeypatch.setattr(class_ffig, "version", MockVersion())
-
+def test_collection_limits_without_native_relim_support(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Supported Matplotlib versions that omit collections still fit their data."""
     with FFig(show=SHOW) as fig:
-        fig.plot([1, 2], [3, 4])
-        fig.set_xlim(0, 1)
-        fig.set_ylim(0, 1)
+        fig.scatter([2, 6], [3, 9])
+        axis = fig.current_axis
+
+        def relim_without_collections() -> None:
+            axis.dataLim.set_points(Bbox.null().get_points())
+
+        monkeypatch.setattr(axis, "relim", relim_without_collections)
+        fig.set_xlim()
+        fig.set_ylim()
+
+        np.testing.assert_allclose(axis.get_xlim(), [2, 6])
+        np.testing.assert_allclose(axis.get_ylim(), [3, 9])
 
 
 def test_pandas_not_available(monkeypatch: pytest.MonkeyPatch) -> None:

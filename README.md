@@ -185,6 +185,48 @@ subplot in this figure. Missing, removed, or cleared surfaces, and surfaces
 from another subplot, raise `ValueError` instead of producing a misleading
 colorbar. Create a new surface on the selected subplot before adding its colorbar.
 
+## Legends and axis limits
+
+`legend()` uses Matplotlib's legend entries for the selected subplot.
+`legend_entries()` returns their original handles and labels, and `legend_count()`
+counts entries, so a bar or errorbar container counts once. `get_all_labels()`
+collects the same eligible labels across the managed subplot grid in subplot
+order. Empty and underscore-prefixed labels are omitted; duplicates are retained.
+
+Use `legend(labels="Series")` to name one dataset, or supply a sequence to name
+all supported datasets, including unlabeled ones. Names are assigned in native
+legend order: individual artists in axes order, followed by containers.
+This covers lines, scatter, fills, bars, errorbars, and stems. Artists labeled
+`"_nolegend_"` are excluded, so container internals do not consume labels.
+The number of names must match exactly; a mismatch raises `ValueError` before
+changing any labels. The new names persist in the legend helpers. An empty
+automatic legend removes any previous legend.
+
+Explicit proxy handles and positional legend forms retain native semantics:
+`legend(handles=[proxy], labels=["Reference"])` or `legend([proxy], ["Reference"])`.
+These forms control the displayed legend without renaming the axes' datasets.
+
+`set_xlim()` and `set_ylim()` with no bounds refresh live artist limits and fit
+the selected dimension tightly, with zero margin. Lines, collections (including
+scatter, fills, and meshes), patches (including bar widths and baselines), and
+images contribute through Matplotlib's data-limit rules. Removed artists no longer
+contribute; edited artists use their current data. Shared axes fit their combined
+data, and inverted axes retain their direction.
+Explicit refitting includes attached collections in data coordinates even if they
+were originally added with `autolim=False`.
+
+Automatic fitting enables autoscaling for that dimension, so later plotting can
+expand it. Add padding afterward with `margins(x=0.05)` or `margins(y=0.1)`.
+The other dimension keeps its limits and autoscale settings. Empty/nonfinite
+data leave the view unchanged; constant data use Matplotlib's nonsingular
+expansion. Logarithmic fitting uses positive data and native log-scale rules.
+
+Explicit bounds remain fixed: `set_xlim(0, 10)` or `set_ylim([0, 20])`.
+A single finite bound changes only that edge. The sentinel pair
+`(np.inf, -np.inf)` requests automatic fitting; other nonfinite explicit bounds
+leave their edges unchanged. Equal resulting bounds leave the view unchanged without
+warnings. Invalid bound inputs are logged and leave the view unchanged.
+
 ## DataFrame Support
 
 FaSt_Fig has built-in support for pandas DataFrames:
