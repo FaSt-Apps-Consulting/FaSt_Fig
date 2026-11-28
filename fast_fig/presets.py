@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from pathlib import Path
+from typing import assert_never
 
 try:
     import yaml
@@ -79,7 +81,7 @@ def define_presets(presets: dict | str | Path | None = None) -> dict:
         - Dictionary of presets
         - Path to YAML file (.yaml or .yml)
         - Path to JSON file (.json)
-        - None to use defaults
+        - None to use defaults and discovered configuration
 
     Returns
     -------
@@ -93,9 +95,14 @@ def define_presets(presets: dict | str | Path | None = None) -> dict:
     2. fast_fig_presets.yml
     3. fast_fig_presets.json
 
+    The first discovered file overrides built-ins, then explicit presets override
+    that result. Each layer replaces whole top-level entries, not nested fields.
+    Missing template fields use medium defaults. All returned values are owned
+    copies; caller configuration and built-ins remain unchanged.
+
     """
     # define defaults in preset dictionary
-    pdict = DEFAULT_PRESETS.copy()
+    pdict: dict = deepcopy(DEFAULT_PRESETS)
 
     # First check for YAML files (preferred format)
     yaml_paths = [Path("fast_fig_presets.yaml"), Path("fast_fig_presets.yml")]
@@ -113,22 +120,25 @@ def define_presets(presets: dict | str | Path | None = None) -> dict:
         pdict.update(load_config("fast_fig_presets.json"))
 
     # Overwrite defaults with presets from given file
-    if isinstance(presets, (str, Path)) and Path(presets).is_file():
-        pdict.update(load_config(presets))
+    match presets:
+        case str() | Path():
+            pdict.update(load_config(presets))
+        case dict():
+            pdict.update(deepcopy(presets))
+        case None:
+            pass
+        case unreachable:
+            assert_never(unreachable)
 
-    # Overwrite defaults with specific values
-    if isinstance(presets, dict):
-        pdict.update(presets)
-
-    for key in pdict:
+    for key, value in pdict.items():
         if key not in ["colors", "color_seq", "linestyle_seq", "linewidth_seq"]:
-            pdict[key] = fill_preset(pdict[key])
+            pdict[key] = fill_preset(value)
 
     return pdict
 
 
 def fill_preset(preset: dict) -> dict:
-    """Fill incomplete preset with defaults.
+    """Return an independent preset completed with medium defaults.
 
     Parameters
     ----------
@@ -141,12 +151,18 @@ def fill_preset(preset: dict) -> dict:
         Complete preset dictionary with all required fields
 
     """
-    preset.setdefault("width", 15)
-    preset.setdefault("height", 10)
-    preset.setdefault("fontfamily", "sans-serif")
-    preset.setdefault("fontsize", 12)
-    preset.setdefault("linewidth", 2)
-    return preset
+    if not isinstance(preset, dict):
+        msg = "Preset must be a dictionary"
+        raise TypeError(msg)
+    completed = {
+        "width": 15,
+        "height": 10,
+        "fontfamily": "sans-serif",
+        "fontsize": 12,
+        "linewidth": 2,
+    }
+    completed.update(deepcopy(preset))
+    return completed
 
 
 def load_config(filepath: str | Path) -> dict:
@@ -168,6 +184,8 @@ def load_config(filepath: str | Path) -> dict:
         If the file is not found
     ValueError
         If the file format is not supported or content is invalid
+    TypeError
+        If the document root is not a dictionary
 
     """
     filepath = Path(filepath)
@@ -198,10 +216,13 @@ def load_config(filepath: str | Path) -> dict:
         msg = f"Error reading file '{filepath}': {e!s}"
         raise OSError(msg) from e
 
+    if not isinstance(data, dict):
+        msg = f"Configuration in '{filepath}' must be a dictionary"
+        raise TypeError(msg)
     return data
 
 
-def generate_file(filepath: str = "fast_fig_presets_example") -> None:
+def generate_file(filepath: str | Path = "fast_fig_presets_example") -> None:
     """Generate a preset example that can be modified for custom presets.
 
     Parameters

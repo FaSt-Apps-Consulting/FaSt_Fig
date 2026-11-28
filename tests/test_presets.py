@@ -14,6 +14,12 @@ import fast_fig
 from fast_fig.presets import define_presets
 
 
+@pytest.fixture(autouse=True)
+def isolated_config_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep discovered and generated configuration inside each test's directory."""
+    monkeypatch.chdir(tmp_path)
+
+
 # %%
 def test_presets_default() -> None:
     """Test loading presets from default fast_fig_presets.json."""
@@ -93,9 +99,8 @@ def test_presets_generate_json(tmpdir: str) -> None:
 
 def test_presets_nofile() -> None:
     """Test correct error handling for missing file."""
-    fig = fast_fig.FFig(presets="fast_fig_nofile.json")
-    fig.plot()
-    fig.close()
+    with pytest.raises(FileNotFoundError, match=r"fast_fig_nofile\.json"):
+        fast_fig.FFig(presets="fast_fig_nofile.json")
 
 
 def test_presets_yaml(tmpdir: str) -> None:

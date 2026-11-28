@@ -288,6 +288,27 @@ The preset system also includes color sequences and line styles that cycle autom
 - Default colors: blue, red, green, orange
 - Default line styles: solid (-), dashed (--), dotted (:), dash-dot (-.)
 
+Configuration precedence, from lowest to highest:
+
+1. Built-in presets.
+2. The first available file in the current working directory:
+   `fast_fig_presets.yaml`, `fast_fig_presets.yml`, then `fast_fig_presets.json`.
+   Only one discovered file is loaded. YAML discovery requires PyYAML.
+3. The dictionary or file passed explicitly as `presets=...`.
+4. Explicit constructor arguments such as `width=12` or `fontsize=14`.
+
+Configuration layers replace entire top-level entries, including named templates,
+`colors`, and cycle sequences; nested dictionaries are not merged. Missing fields
+in a replacement template use medium defaults: 15×10 cm, sans-serif, 12-point
+font, and 2-point lines. For example, `{"l": {"width": 25}}` uses height 10,
+not the built-in large template's height 15. Unrelated templates remain available.
+
+Each result owns independent copies of its templates, palettes, and sequences.
+Completing or editing a figure's presets does not modify the supplied dictionary,
+built-in defaults, or other figures. An explicit missing preset file raises
+`FileNotFoundError`; malformed or unsupported files raise `ValueError`.
+Document roots and templates must be dictionaries; other shapes raise `TypeError`.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.

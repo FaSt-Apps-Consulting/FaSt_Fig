@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Isolate nested presets from defaults and caller configuration; reject explicit missing preset files and document configuration precedence and entry replacement.
 - Make `last_color` subplot-local and dataset-based, ignoring caps, baselines, and summary decorations while handling artist removal/movement.
 - Resolve only the final image pixel using full-dataset normalization bounds and image opacity; return independent color values without whole-image RGBA allocation or retention.
 - Keep `clear()`, `clf()`, `cla()`, and subplot-grid replacement safe for reuse; discard cleared artist handles and reject colorbars for missing, detached, or foreign-subplot surfaces.
