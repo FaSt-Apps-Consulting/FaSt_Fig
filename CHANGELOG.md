@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Separate reusable source verification, one artifact build, downloaded-artifact validation, and deployment; share verification commands across CI providers.
+- Explain each rendering baseline through controlled MacOSX/Agg comparisons and retain stock text hinting instead of forcing new font rasterization.
+- Require locked package/API typing checks and CI rendering comparisons; ship `py.typed`, test minimum/latest dependencies, and smoke-test the built wheel before publishing.
+- Align the Matplotlib and pandas dependency floors with Python 3.12 wheels (3.7.3 and 2.1.1 respectively).
+- Draw the exported figure's own canvas, preserve requested output order while removing duplicate suffixes, and propagate export failures immediately instead of returning silent partial success.
 - Relabel whole legend datasets across lines, scatter, and containers; count native entries consistently and collect subplot labels without annotation labels.
 - Fit automatic limits to live lines, collections, patches, and images with zero margin, shared-axis data, preserved inversion, and configurable padding afterward.
 - Isolate nested presets from defaults and caller configuration; reject explicit missing preset files and document configuration precedence and entry replacement.

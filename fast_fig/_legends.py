@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from matplotlib.artist import Artist
 from matplotlib.container import Container
@@ -17,10 +17,22 @@ if TYPE_CHECKING:
 type LegendHandle = Artist | Container
 
 
+class _Labelled(Protocol):
+    """Common label interface, including older containers borrowing Artist methods."""
+
+    def get_label(self) -> str | None:
+        """Return the dataset's label."""
+        ...
+
+    def set_label(self, label: str, /) -> None:
+        """Assign a dataset label."""
+        ...
+
+
 def relabel(axis: Axes, labels: str | Sequence[str]) -> None:
     """Rename supported datasets in native legend order, including unlabeled ones."""
     data_artists = {*axis.lines, *axis.patches, *axis.collections, *axis.texts}
-    candidates: list[LegendHandle] = [
+    candidates: list[Artist | _Labelled] = [
         artist for artist in axis.get_children() if artist in data_artists
     ]
     candidates.extend(axis.containers)

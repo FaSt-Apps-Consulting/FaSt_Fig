@@ -21,23 +21,34 @@ The project uses **uv** as the package manager (uv.lock is committed).
 
 ```bash
 uv sync --locked          # reproducible install (also updates via `uv lock`)
-uv run ruff check .       # lint (select = ALL, line-length 100)
-uv run ruff format --check .  # formatting check
-uv run pytest             # tests + coverage (via [tool.pytest.ini_options])
+bash scripts/check.sh lint    # shared lint + formatting gate
+bash scripts/check.sh locked  # required types + full pytest, including rendering
 uv build                  # build sdist + wheel into dist/
+bash scripts/check-wheel.sh dist  # validate existing artifacts without rebuilding
 ```
 
-Known test caveat: `tests/test_references.py` checksum tests fail on current
-matplotlib (renderer drift). They are pre-existing and unrelated to packaging;
-exclude with `uv run pytest -k "not references"` until reference images are
-regenerated.
+Rendering tests always run in CI using Agg and bundled DejaVu fonts. The six
+reviewed PNG baselines use exact dimensions and a 1.0 RMS image-comparison
+tolerance for minor antialiasing differences. Do not bypass the locked rendering
+gate or regenerate baselines without inspecting the changes. Public API typing
+probes require the locked `ty` dependency and fail if it cannot run.
 
 ## CI
 
 - **GitHub Actions** (source of truth):
-  - `.github/workflows/python-package.yml` — lint + test matrix (3.12–3.14) on main pushes/PRs
-  - `.github/workflows/publish-to-pypi.yml` — build, then publish to TestPyPI (main pushes) and PyPI (tag pushes), see Release Process
-- **Codeberg Woodpecker** (`.woodpecker/lint.yaml`, `.woodpecker/test.yaml`) — mirrors the GitHub CI
+  - `.github/workflows/python-package.yml` — reusable verification plus PR trigger; locked tests on 3.12–3.14, minimum direct dependencies on 3.12, latest compatible dependencies on 3.14; no builds
+  - `.github/workflows/publish-to-pypi.yml` — main/tag/manual orchestrator: same-commit verification, one artifact build/upload, separate downloaded-artifact validation, then infrastructure-specific publishing
+- **Codeberg Woodpecker** (`.woodpecker/lint.yaml`, `.woodpecker/test.yaml`,
+  `.woodpecker/dependencies.yaml`) — locked matrix plus minimum/latest boundary checks
+
+Boundary jobs run native behavior tests; image baselines belong to the locked
+renderer and run in every locked job. Tested direct dependency floors are NumPy
+1.26.0, Matplotlib 3.7.3, pandas 2.1.1, and PyYAML 6.0.2. The Matplotlib/pandas
+floors provide wheels for the minimum supported Python 3.12.
+Both CI providers call `scripts/check.sh` with `lint`, `locked`, `minimum`, or
+`latest`. Boundary profiles update the lockfile and belong in a fresh checkout.
+Artifact validation calls `scripts/check-wheel.sh`, requires one wheel and one
+sdist, and never rebuilds them. Do not copy test commands into publishing jobs.
 
 ## Release process (v0.8.x)
 
@@ -61,8 +72,8 @@ Publishing (OIDC)** — no API tokens or secrets are used anywhere.
    - `uv lock` to update uv.lock (it records the project's own version)
 2. **Verify locally**:
    - `rm -rf dist/* && uv build` and inspect wheel metadata
-   - `uv run ruff check .` and `uv run ruff format --check .`
-   - `uv run pytest -k "not references"` (or full; reference failures known)
+   - `bash scripts/check.sh lint` and `bash scripts/check.sh locked`
+   - `bash scripts/check-wheel.sh dist` to install and check the newly built wheel
 3. **Merge `dev` → `main` and push** — the publish workflow runs its build job
    and the `publish-to-testpypi` job (TestPyPI dry run of the exact artifacts).
 4. **Tag the release — the PyPI trigger**:

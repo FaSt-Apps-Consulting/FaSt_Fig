@@ -20,6 +20,6 @@ steps:
     environment:
       # Copy instead of hardlink: workspace is a mounted volume on Codeberg runners
       UV_LINK_MODE: copy
+      MPLBACKEND: Agg
     commands:
-      - uv sync --locked
-      - uv run pytest
+      - bash scripts/check.sh locked

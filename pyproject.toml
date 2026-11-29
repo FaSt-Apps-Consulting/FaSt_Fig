@@ -26,8 +26,8 @@ keywords = ["matplotlib", "figure"]
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=1.26.0",
-    "matplotlib>=3.6.0",
-    "pandas>=2.1.0",
+    "matplotlib>=3.7.3",
+    "pandas>=2.1.1",
     "pyyaml>=6.0.2",
 ]
 
@@ -67,6 +67,7 @@ dev = [
     "pytest>=8.4.0",
     "pytest-cov>=6.1.1",
     "ruff>=0.16.7",
+    "ty==0.0.112",
 ]
 
 [tool.pytest.ini_options]

@@ -3,8 +3,10 @@
 
 # %%
 import logging
+import re
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import pytest
 
 from fast_fig import FFig
@@ -83,3 +85,64 @@ def test_save_no_suffix_logging(tmp_path: Path, caplog: pytest.LogCaptureFixture
             fig.save(filename)
             assert "has no suffix, defaulting to .png!" in caplog.text
             assert (tmp_path / "plot_no_suffix.png").exists()
+
+
+@pytest.mark.parametrize("formats", [("pdf", "svg"), ("svg", "pdf")])
+def test_save_returns_paths_in_requested_order(formats: tuple[str, str], tmp_path: Path) -> None:
+    """The filename format comes first, followed by unique requested formats."""
+    filename = tmp_path / "ordered.png"
+    with FFig(show=False) as fig:
+        fig.plot([1, 2, 3])
+
+        paths = fig.save(filename, *formats, ".png", formats[0], dpi=40)
+
+        assert paths == [filename, *(filename.with_suffix(f".{fmt}") for fmt in formats)]
+        assert all(path.is_file() for path in paths)
+
+
+@pytest.mark.parametrize("write_file", [True, False])
+def test_save_draws_owned_figure_without_drawing_active_figure(
+    tmp_path: Path, *, write_file: bool
+) -> None:
+    """Saving or refreshing a figure does not redraw another active figure."""
+    with FFig(show=False) as saved, FFig(show=False) as active:
+        saved.plot([1, 2, 3])
+        active.plot([3, 2, 1])
+        drawn = []
+        saved.handle_fig.canvas.mpl_connect("draw_event", lambda _: drawn.append("saved"))
+        active.handle_fig.canvas.mpl_connect("draw_event", lambda _: drawn.append("active"))
+
+        paths = saved.save(tmp_path / "owned.png" if write_file else None, dpi=40)
+
+        assert "saved" in drawn
+        assert "active" not in drawn
+        assert plt.gcf() is active.handle_fig
+        assert paths == ([tmp_path / "owned.png"] if write_file else [])
+
+
+@pytest.mark.parametrize("failure_stage", ["directory", "file"])
+def test_save_propagates_filesystem_failures(failure_stage: str, tmp_path: Path) -> None:
+    """Neither creating the parent nor writing the output can silently fail."""
+    failure_path = tmp_path / ("blocked" if failure_stage == "directory" else "plot.png")
+    if failure_stage == "directory":
+        failure_path.write_text("file, not directory", encoding="utf-8")
+        filename = failure_path / "plot.png"
+    else:
+        failure_path.mkdir()
+        filename = failure_path
+
+    with FFig(show=False) as fig, pytest.raises(OSError, match=re.escape(str(failure_path))):
+        fig.save(filename, dpi=40)
+
+
+def test_save_stops_on_first_failed_format_without_hiding_previous_output(tmp_path: Path) -> None:
+    """A failure raises; earlier files remain and later formats are not attempted."""
+    filename = tmp_path / "partial.png"
+    with FFig(show=False) as fig:
+        fig.plot([1, 2, 3])
+
+        with pytest.raises(ValueError, match="not supported"):
+            fig.save(filename, "unsupported", "svg", dpi=40)
+
+    assert filename.is_file()
+    assert not filename.with_suffix(".svg").exists()

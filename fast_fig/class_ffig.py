@@ -47,7 +47,7 @@ __email__ = "fast@fast-apps.de"
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Final, Self
+from typing import TYPE_CHECKING, Final, Self, Unpack, assert_never
 from weakref import ref
 
 import matplotlib as mpl
@@ -73,6 +73,8 @@ if TYPE_CHECKING:
     from matplotlib.container import BarContainer
     from matplotlib.contour import QuadContourSet
     from matplotlib.lines import Line2D
+
+    from ._options import FigureOptions, WatermarkOptions
 
 try:
     import pandas as pd
@@ -162,7 +164,7 @@ class FFig:
         nrows: int = 1,
         ncols: int = 1,
         title: str | None = None,
-        **kwargs: float | str | bool | dict[str, Any] | None,
+        **kwargs: Unpack[FigureOptions],
     ) -> None:
         """Initialize a new FFig instance.
 
@@ -234,8 +236,12 @@ class FFig:
             self.template = "m"
 
         # Fill undefined kwargs with presets
-        for key in ["width", "height", "fontfamily", "fontsize", "linewidth"]:
-            kwargs.setdefault(key, self.presets[self.template][key])
+        template_values = self.presets[self.template]
+        kwargs.setdefault("width", template_values["width"])
+        kwargs.setdefault("height", template_values["height"])
+        kwargs.setdefault("fontfamily", template_values["fontfamily"])
+        kwargs.setdefault("fontsize", template_values["fontsize"])
+        kwargs.setdefault("linewidth", template_values["linewidth"])
 
         # Validate and retain defaults without changing surrounding Matplotlib figures.
         self._style = mpl.RcParams(
@@ -781,15 +787,11 @@ class FFig:
 
         """
         kwargs.setdefault("cmap", "nipy_spectral")
-        kwargs_log = {}
-        if vmin is not None:
-            kwargs_log["vmin"] = vmin
-        if vmax is not None:
-            kwargs_log["vmax"] = vmax
-        kwargs["norm"] = mpl.colors.LogNorm(**kwargs_log)
+        kwargs.pop("norm", None)
+        norm = mpl.colors.LogNorm(vmin=vmin, vmax=vmax)
         self.handle_surface = self._color_manager.track_plot(
             self.current_axis, self.current_axis.pcolormesh
-        )(*args, **kwargs)
+        )(*args, norm=norm, **kwargs)
         return self.handle_surface
 
     @with_style
@@ -1195,11 +1197,11 @@ class FFig:
     def watermark(
         self: FFig,
         img: str | Path,
-        xpos: float = 100,
-        ypos: float = 100,
+        xpos: int = 100,
+        ypos: int = 100,
         alpha: float = 0.15,
-        zorder: float = 1,
-        **kwargs: float | str | bool,
+        zorder: float = 1.0,
+        **kwargs: Unpack[WatermarkOptions],
     ) -> None:
         """Include watermark image to plot.
 
@@ -1207,10 +1209,10 @@ class FFig:
         ----------
         img : str | Path
             Path to image file
-        xpos : float
-            X position of watermark
-        ypos : float
-            Y position of watermark
+        xpos : int
+            X offset of watermark in pixels
+        ypos : int
+            Y offset of watermark in pixels
         alpha : float
             Transparency of watermark
         zorder : float
@@ -1269,18 +1271,23 @@ class FFig:
         self: FFig,
         filename: str | Path | None,
         *args: int | str,
+        transparent: bool | None = None,
         **kwargs: float | str | bool,
     ) -> list[Path]:
         """Save figure as image (png, pdf...).
 
         Parameters
         ----------
-        filename : str | Path
-            Base filename to save to. If no extension, defaults to .png
+        filename : str | Path | None
+            Base filename to save to. If no extension, defaults to .png.
+            None refreshes this figure without writing files.
         *args : int | str
             Can include:
             - Integer for DPI value
             - Strings for additional formats (e.g., 'pdf', '.pdf')
+        transparent : bool | None, optional
+            Whether to save with transparent background, using Matplotlib's
+            configured default when None.
         **kwargs : float | str | bool
             Additional arguments passed to savefig. Common ones:
             - dpi : int, default=300
@@ -1295,11 +1302,17 @@ class FFig:
         If a title was passed to __init__, it is applied before saving or
         showing: as a suptitle for multi-axis figures, otherwise as the
         current axis title.
+        The owned figure is drawn without changing pyplot's active figure.
+        Display after saving retains the existing figure_show setting.
+
+        Exports stop at the first failure and propagate the original exception.
+        Files written before a failure remain; no partial path list is returned.
 
         Returns
         -------
         list[Path]
-            Returns list of paths to all files that were successfully saved.
+            Paths in filename-format-first order, followed by additional formats
+            in request order. Duplicate formats are written once.
 
         Examples
         --------
@@ -1313,43 +1326,37 @@ class FFig:
         saved_files = []
 
         self._apply_title()
+        self.set_parameters()
 
         if filename:
             filepath = Path(filename)
-            format_set = set()
+            formats = []
 
             if filepath.suffix == "":
                 msg = f"FFig: Filepath {filepath} has no suffix, defaulting to .png!"
                 self.logger.warning(msg)
-                format_set.add(".png")
+                formats.append(".png")
             else:
-                format_set.add(filepath.suffix)
+                formats.append(filepath.suffix)
 
             for iarg in args:
-                if isinstance(iarg, int):
-                    kwargs["dpi"] = iarg
-                elif isinstance(iarg, str):
-                    if iarg.startswith("."):
-                        format_set.add(iarg)
-                    else:
-                        format_set.add("." + iarg)
+                match iarg:
+                    case int():
+                        kwargs["dpi"] = iarg
+                    case str():
+                        formats.append(iarg if iarg.startswith(".") else "." + iarg)
+                    case unreachable:
+                        assert_never(unreachable)
 
-            self.set_parameters()
-
-            for iformat in format_set:
+            for iformat in dict.fromkeys(formats):
                 ifilepath = filepath.with_suffix(iformat)
-                try:
-                    ifilepath.parent.mkdir(parents=True, exist_ok=True)
-                    self.handle_fig.savefig(ifilepath, **kwargs)
-                    saved_files.append(ifilepath)
-                except (FileNotFoundError, PermissionError, OSError):
-                    except_message = f"save(): Figure cannot be saved to {ifilepath}"
-                    self.logger.exception(except_message)
+                ifilepath.parent.mkdir(parents=True, exist_ok=True)
+                self.handle_fig.savefig(ifilepath, transparent=transparent, **kwargs)
+                saved_files.append(ifilepath)
 
+        self.handle_fig.canvas.draw()
         if self.figure_show:
             plt.show()  # block=False)
-        else:
-            plt.draw()
 
         return saved_files
 

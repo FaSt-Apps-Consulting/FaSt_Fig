@@ -35,6 +35,32 @@ fig.plot(x, y)
 fig.save("plot.png", "pdf")
 ```
 
+## Saving and exporting
+
+`save("plot.png", "pdf", ".svg")` writes PNG, PDF, and SVG, returning
+`[Path("plot.png"), Path("plot.pdf"), Path("plot.svg")]` in that order.
+The filename's suffix comes first, followed by additional suffixes in request
+order. Repeated suffixes are written once; `"pdf"` and `".pdf"` are equivalent.
+Missing parent directories are created. A filename without a suffix uses `.png`
+and logs a warning.
+
+Resolution defaults to **300 dpi**. Override it with `dpi=600` or a positional
+integer: `save("plot.png", 600, "pdf")`. When positional integers are supplied,
+the last one takes precedence over the keyword DPI. Other save options, such as
+`transparent=True` and `bbox_inches="tight"`, pass through to Matplotlib.
+An explicit `format=` also retains native semantics: it overrides the encoding
+for every output without changing the returned filenames.
+
+Saving applies the title and layout, writes this figure, and draws its own
+canvas. Another figure being active in pyplot does not redirect drawing.
+`save(None)` applies the same title/layout and redraws without writing files,
+returning `[]`. The figure's `show` setting still controls display afterward.
+
+Export failures raise their original exceptions immediately, including filesystem
+errors and unsupported-format errors. No partial success list is returned.
+Earlier files remain on disk if a later export fails; later formats are not
+attempted. Failed or incomplete files are not automatically removed.
+
 ## Array Input
 
 `plot(y)` plots a vector against generated x coordinates. Single-row and
@@ -354,6 +380,56 @@ Document roots and templates must be dictionaries; other shapes raise `TypeError
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
+
+### Release checks
+
+GitHub, Woodpecker, and local development use the same verification commands:
+
+```bash
+bash scripts/check.sh lint
+bash scripts/check.sh locked
+```
+
+Typing probes check both accepted inputs and a rejected argument; a missing or
+failing checker fails the test. The wheel includes `py.typed` for installed type
+discovery. Rendering tests run in CI with Agg and bundled DejaVu fonts. Their
+reviewed PNGs require matching dimensions and allow only 1.0 RMS difference on
+the 8-bit channel scale. Review images before updating a baseline.
+The provenance and controlled backend experiments for every baseline are recorded
+in `tests/references/README.md`. Historical MacOSX resize rounding explains the
+small canvas-size differences from headless Agg; the fixtures retain stock text
+hinting and font settings.
+
+CI tests locked dependencies on Python 3.12–3.14, minimum direct dependencies on
+3.12, and latest compatible dependencies on 3.14. The tested floors are NumPy
+1.26.0, Matplotlib 3.7.3, pandas 2.1.1, and PyYAML 6.0.2. Boundary jobs run native
+behavior checks; rendering snapshots run with the locked renderer.
+`scripts/check.sh minimum` and `scripts/check.sh latest` select those dependency
+profiles. Run these in a fresh checkout: resolving a different profile updates
+`uv.lock`. Each test profile runs the package type checker before pytest.
+
+Testing does not build distributions. The release workflow calls the reusable
+test workflow for the same commit, then builds once. A separate validation job
+downloads that artifact and checks its installed wheel. Only after validation
+do the deployment jobs download and publish the same artifact, without rebuilding.
+Main pushes enter this orchestration directly, avoiding a duplicate test workflow;
+pull requests run verification alone.
+
+To build and validate locally, start with an empty `dist/`:
+
+```bash
+uv build
+bash scripts/check-wheel.sh dist
+```
+
+Artifact validation requires exactly one wheel and one sdist, creates a temporary
+environment, and leaves the distributions unchanged. The isolated interpreter
+must load the installed wheel, not this checkout. The
+smoke check verifies distribution metadata, its four runtime dependencies,
+`py.typed`, plotting and colorbars, PNG/PDF/SVG exports, default 300 dpi sizing,
+and figure cleanup. The verification and artifact checks are independent of the
+provider's deployment mechanism; PyPI credentials and approval remain confined
+to the publishing jobs.
 
 ## License
 

@@ -6,25 +6,22 @@ Two layers of coverage:
 1. Runtime acceptance: every supported container type (list, tuple, ndarray,
    pandas Series/DataFrame/Index) must be accepted by every plotting routine
    that was loosened to the ``DataLike`` alias.
-2. Static type checking: pyright must report zero errors for a probe snippet
+2. Static type checking: ty must report zero errors for a probe snippet
    that passes all container types through the public API.
 """
 
 from __future__ import annotations
 
-import json
-import shutil
 import subprocess
-from typing import TYPE_CHECKING, get_args
+import sys
+from pathlib import Path
+from typing import get_args
 
 import numpy as np
 import numpy.typing as npt
 import pytest
 
 from fast_fig import FFig, class_ffig
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 try:
     import pandas as pd
@@ -175,7 +172,7 @@ def test_datalike_alias_includes_pandas_containers() -> None:
 # %% Static type checking
 
 
-PYRIGHT_PROBE = """\
+TYPING_PROBE = """\
 import numpy as np
 import pandas as pd
 from fast_fig import FFig
@@ -212,36 +209,42 @@ fig.save("/tmp/fast_fig_typing_probe.png", 600, "pdf")
 """
 
 
-def _pyright_command() -> list[str] | None:
-    """Return a working pyright invocation, or None if no runner is installed."""
-    if path := shutil.which("pyright"):
-        return [path]
-    if path := shutil.which("uv"):
-        return [path, "run", "--with", "pyright", "pyright"]
-    return None
-
-
-@pytest.mark.skipif(
-    _pyright_command() is None,
-    reason="pyright or uv is not installed",
-)
-def test_static_typing_accepts_all_containers(tmp_path: Path) -> None:
-    """The public API must type-check with zero errors for every container type."""
-    command = _pyright_command()
-    assert command is not None  # skipif guarantees this
+@pytest.mark.parametrize("invalid", [False, True], ids=["supported-inputs", "invalid-input"])
+def test_static_typing_checks_public_arguments(tmp_path: Path, *, invalid: bool) -> None:
+    """The installed checker accepts public inputs and rejects invalid types."""
     probe = tmp_path / "typing_probe.py"
-    probe.write_text(PYRIGHT_PROBE, encoding="utf-8")
+    probe.write_text(
+        TYPING_PROBE + ('\nFFig(nrows="invalid")\n' if invalid else ""),
+        encoding="utf-8",
+    )
+    # uv --with overlays can live outside sys.prefix; match this process's imports.
+    search_paths = [
+        argument
+        for path in sys.path
+        if Path(path).name == "site-packages"
+        for argument in ("--extra-search-path", path)
+    ]
     result = subprocess.run(  # noqa: S603 - fixed allowlist of type-checker runners
-        [*command, "--outputjson", str(probe)],
+        [
+            sys.executable,
+            "-m",
+            "ty",
+            "check",
+            "--python",
+            sys.executable,
+            "--output-format",
+            "concise",
+            *search_paths,
+            str(probe),
+        ],
         capture_output=True,
         text=True,
         check=False,
         timeout=600,
     )
-    if "errorCount" not in result.stdout:
-        pytest.skip(f"pyright could not analyze the probe: {result.stderr.strip()}")
-    report = json.loads(result.stdout)
-    assert report["summary"]["errorCount"] == 0, json.dumps(
-        report["generalDiagnostics"],
-        indent=2,
-    )
+    diagnostics = result.stdout + result.stderr
+    if invalid:
+        assert result.returncode == 1, diagnostics
+        assert "invalid-argument-type" in diagnostics, diagnostics
+    else:
+        assert result.returncode == 0, diagnostics
