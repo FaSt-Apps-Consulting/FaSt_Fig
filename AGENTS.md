@@ -15,6 +15,17 @@ extensions), single import package `fast_fig/`.
 - **Version single source**: `version` in `pyproject.toml` (no `__version__` in code)
 - **License**: MIT (`license = "MIT"` SPDX expression, PEP 639)
 
+## Public API notes
+
+- `set_current_axis(index)` selects an existing subplot using zero-based,
+  row-wise indexing and preserves the grid and existing artists. Index 3 selects
+  the bottom-left subplot in a two-row, three-column grid. Indices wrap around;
+  -1 selects the last subplot. Omitting the index advances, like `next_axis()`.
+  `subplot(index)` remains a selection shorthand; supplying grid dimensions to
+  `subplot()` creates a new grid and clears existing plots.
+- `watermark()` takes integer pixel offsets `xpos` and `ypos`, both defaulting
+  to 100, matching Matplotlib's `Figure.figimage` contract.
+
 ## Tooling
 
 The project uses **uv** as the package manager (uv.lock is committed).
@@ -27,11 +38,14 @@ uv build                  # build sdist + wheel into dist/
 bash scripts/check-wheel.sh dist  # validate existing artifacts without rebuilding
 ```
 
-Rendering tests always run in CI using Agg and bundled DejaVu fonts. The six
+Rendering tests run in every locked CI job using Agg and bundled DejaVu fonts.
+Dependency boundary jobs exclude renderer-specific snapshots. The six
 reviewed PNG baselines use exact dimensions and a 1.0 RMS image-comparison
 tolerance for minor antialiasing differences. Do not bypass the locked rendering
 gate or regenerate baselines without inspecting the changes. Public API typing
 probes require the locked `ty` dependency and fail if it cannot run.
+Per-image baseline provenance and controlled MacOSX/Agg comparisons are documented
+in `tests/references/README.md`; consult that evidence before changing baselines.
 
 ## CI
 
@@ -39,7 +53,8 @@ probes require the locked `ty` dependency and fail if it cannot run.
   - `.github/workflows/python-package.yml` — reusable verification plus PR trigger; locked tests on 3.12–3.14, minimum direct dependencies on 3.12, latest compatible dependencies on 3.14; no builds
   - `.github/workflows/publish-to-pypi.yml` — main/tag/manual orchestrator: same-commit verification, one artifact build/upload, separate downloaded-artifact validation, then infrastructure-specific publishing
 - **Codeberg Woodpecker** (`.woodpecker/lint.yaml`, `.woodpecker/test.yaml`,
-  `.woodpecker/dependencies.yaml`) — locked matrix plus minimum/latest boundary checks
+  `.woodpecker/dependencies.yaml`) — locked tests on 3.12–3.14; minimum and latest
+  dependency boundary checks both run on 3.12
 
 Boundary jobs run native behavior tests; image baselines belong to the locked
 renderer and run in every locked job. Tested direct dependency floors are NumPy
@@ -71,11 +86,13 @@ Publishing (OIDC)** — no API tokens or secrets are used anywhere.
    - Add entry to `CHANGELOG.md` (`## [x.y.z] - YYYY-MM-DD` + bullet list)
    - `uv lock` to update uv.lock (it records the project's own version)
 2. **Verify locally**:
-   - `rm -rf dist/* && uv build` and inspect wheel metadata
    - `bash scripts/check.sh lint` and `bash scripts/check.sh locked`
+   - `rm -rf dist/* && uv build` and inspect wheel metadata
    - `bash scripts/check-wheel.sh dist` to install and check the newly built wheel
-3. **Merge `dev` → `main` and push** — the publish workflow runs its build job
-   and the `publish-to-testpypi` job (TestPyPI dry run of the exact artifacts).
+3. **Merge `dev` → `main` and push** — the publish workflow verifies the same
+   commit, builds and uploads the distributions once, then downloads and validates
+   those artifacts in a separate job. Only after validation does
+   `publish-to-testpypi` publish those exact artifacts to TestPyPI.
 4. **Tag the release — the PyPI trigger**:
    ```bash
    git tag v0.8.4 && git push origin v0.8.4

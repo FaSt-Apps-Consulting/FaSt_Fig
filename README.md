@@ -31,7 +31,7 @@ fig.show()
 
 # Use large template and save figure to multiple formats
 fig = FFig("l")
-fig.plot(x, y)
+fig.plot(x, y1)
 fig.save("plot.png", "pdf")
 ```
 
@@ -428,8 +428,9 @@ in `tests/references/README.md`. Historical MacOSX resize rounding explains the
 small canvas-size differences from headless Agg; the fixtures retain stock text
 hinting and font settings.
 
-CI tests locked dependencies on Python 3.12–3.14, minimum direct dependencies on
-3.12, and latest compatible dependencies on 3.14. The tested floors are NumPy
+Both CI providers test locked dependencies on Python 3.12–3.14. GitHub tests
+minimum direct dependencies on 3.12 and latest compatible dependencies on 3.14;
+Woodpecker runs both dependency boundary profiles on 3.12. The tested floors are NumPy
 1.26.0, Matplotlib 3.7.3, pandas 2.1.1, and PyYAML 6.0.2. Boundary jobs run native
 behavior checks; rendering snapshots run with the locked renderer.
 `scripts/check.sh minimum` and `scripts/check.sh latest` select those dependency

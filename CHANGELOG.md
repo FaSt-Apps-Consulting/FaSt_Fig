@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Document the existing `set_current_axis()` selector, including row-wise indexing, wrapping, and plot preservation; add direct plot-routing regression coverage.
+- Align watermark position annotations and defaults with Matplotlib's integer pixel offset contract.
 - Separate reusable source verification, one artifact build, downloaded-artifact validation, and deployment; share verification commands across CI providers.
 - Explain each rendering baseline through controlled MacOSX/Agg comparisons and retain stock text hinting instead of forcing new font rasterization.
 - Require locked package/API typing checks and CI rendering comparisons; ship `py.typed`, test minimum/latest dependencies, and smoke-test the built wheel before publishing.
