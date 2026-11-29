@@ -19,16 +19,10 @@ from typing import get_args
 
 import numpy as np
 import numpy.typing as npt
+import pandas as pd
 import pytest
 
 from fast_fig import FFig, class_ffig
-
-try:
-    import pandas as pd
-
-    PANDAS_AVAILABLE = True
-except ImportError:
-    PANDAS_AVAILABLE = False
 
 SHOW = False
 
@@ -36,17 +30,14 @@ X_1D: list[object] = [
     pytest.param([1.0, 2.0, 3.0], id="list"),
     pytest.param((1.0, 2.0, 3.0), id="tuple"),
     pytest.param(np.array([1.0, 2.0, 3.0]), id="ndarray"),
+    pytest.param(pd.Series([1.0, 2.0, 3.0]), id="series"),
+    pytest.param(pd.Index([1, 2, 3]), id="index"),
 ]
 
 Z_2D: list[object] = [
     pytest.param(np.array([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]]), id="ndarray"),
     pytest.param([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]], id="nested-list"),
 ]
-
-if PANDAS_AVAILABLE:
-    X_1D.append(pytest.param(pd.Series([1.0, 2.0, 3.0]), id="series"))
-    X_1D.append(pytest.param(pd.Index([1, 2, 3]), id="index"))
-
 
 # %% Runtime acceptance tests
 
@@ -72,7 +63,6 @@ def test_plot_accepts_2d_containers(data: class_ffig.DataLike, expected_lines: i
         assert len(fig.plot(data)) == expected_lines
 
 
-@pytest.mark.skipif(not PANDAS_AVAILABLE, reason="pandas not installed")
 def test_plot_accepts_dataframe() -> None:
     """DataFrames must plot one line per column."""
     df = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0]})
@@ -120,7 +110,7 @@ def test_fill_between_accepts_mixed_containers() -> None:
 
 
 def test_log_plots_accept_containers() -> None:
-    """semilogx/semilogy must forward arbitrary containers to plot()."""
+    """Log plots accept a mix of native x/y containers."""
     x = np.logspace(0.0, 2.0, 5)
     with FFig(show=SHOW) as fig:
         assert len(fig.semilogx(x.tolist(), x)) == 1
@@ -128,7 +118,6 @@ def test_log_plots_accept_containers() -> None:
         assert len(fig.semilogy(x, tuple(x**2))) == 1
 
 
-@pytest.mark.skipif(not PANDAS_AVAILABLE, reason="pandas not installed")
 def test_pandas_containers_accepted_by_all_routines() -> None:
     """Series/DataFrame must be accepted by the surface, bar and scatter routines."""
     s = pd.Series([0.1, 0.2, 0.3])
@@ -169,82 +158,14 @@ def test_datalike_alias_includes_pandas_containers() -> None:
     assert {pd.DataFrame, pd.Series, pd.Index} <= set(members)
 
 
-# %% Static type checking
-
-
-TYPING_PROBE = """\
-import numpy as np
-import pandas as pd
-from fast_fig import FFig
-
-x = [1.0, 2.0, 3.0]
-y = np.array([1.0, 2.0, 3.0])
-s = pd.Series([1.0, 2.0, 3.0])
-df = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0]})
-z = np.array([[0.1, 0.2], [0.3, 0.4], [0.5, 0.6]])
-
-fig = FFig()
-
-# plot() and the log-scaled variants: every container type must type-check.
-fig.plot(x)
-fig.plot(y)
-fig.plot(s)
-fig.plot(df)
-fig.plot(x, y)
-fig.plot(x, y, label="line", color=(0.1, 0.2, 0.3))
-fig.semilogx(x, y)
-fig.semilogy(x, y)
-
-# The remaining plot routines must accept containers in any data position.
-fig.bar_plot(x, y)
-fig.fill_between(x, y, 0.0, alpha=0.3)
-fig.pcolor(z)
-fig.pcolor_log(z, vmin=1e-3, vmax=1.0)
-fig.pcolor_square(z)
-fig.contour(z, levels=[0.2, 0.5])
-fig.scatter(x, y, c=s, s=np.arange(3))
-
-# save() must accept an int dpi positionally.
-fig.save("/tmp/fast_fig_typing_probe.png", 600, "pdf")
-"""
-
-
-@pytest.mark.parametrize("invalid", [False, True], ids=["supported-inputs", "invalid-input"])
-def test_static_typing_checks_public_arguments(tmp_path: Path, *, invalid: bool) -> None:
-    """The installed checker accepts public inputs and rejects invalid types."""
-    probe = tmp_path / "typing_probe.py"
-    probe.write_text(
-        TYPING_PROBE + ('\nFFig(nrows="invalid")\n' if invalid else ""),
-        encoding="utf-8",
-    )
-    # uv --with overlays can live outside sys.prefix; match this process's imports.
-    search_paths = [
-        argument
-        for path in sys.path
-        if Path(path).name == "site-packages"
-        for argument in ("--extra-search-path", path)
-    ]
-    result = subprocess.run(  # noqa: S603 - fixed allowlist of type-checker runners
-        [
-            sys.executable,
-            "-m",
-            "ty",
-            "check",
-            "--python",
-            sys.executable,
-            "--output-format",
-            "concise",
-            *search_paths,
-            str(probe),
-        ],
+def test_static_typing_checks_public_contract() -> None:
+    """Require the same positive and negative diagnostics used for the wheel."""
+    script = Path(__file__).resolve().parents[1] / "scripts" / "check_consumer_typing.py"
+    result = subprocess.run(  # noqa: S603 - current interpreter and repository probe
+        [sys.executable, str(script), "--source"],
         capture_output=True,
         text=True,
         check=False,
-        timeout=600,
+        timeout=400,
     )
-    diagnostics = result.stdout + result.stderr
-    if invalid:
-        assert result.returncode == 1, diagnostics
-        assert "invalid-argument-type" in diagnostics, diagnostics
-    else:
-        assert result.returncode == 0, diagnostics
+    assert result.returncode == 0, result.stdout + result.stderr

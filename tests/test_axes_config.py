@@ -3,15 +3,9 @@
 
 from __future__ import annotations
 
-import logging
-from typing import TYPE_CHECKING
-
 import pytest
 
 from fast_fig import FFig
-
-if TYPE_CHECKING:
-    import pytest
 
 SHOW = False
 
@@ -61,9 +55,28 @@ def test_set_xlim_ylim() -> None:
         assert ylim[1] >= 20
 
 
-def test_set_xlim_errors(caplog: pytest.LogCaptureFixture) -> None:
-    """Test error handling in set_xlim."""
-    with FFig(show=SHOW) as fig, caplog.at_level(logging.ERROR):
-        # This should trigger the try-except block in set_xlim
-        fig.set_xlim("invalid", "input")
-        assert "Error setting x limits" in caplog.text
+@pytest.mark.parametrize("dimension", ["x", "y"])
+@pytest.mark.parametrize(
+    ("bounds", "error"),
+    [
+        (("invalid", 10), ValueError),
+        (([1, 2, 3],), ValueError),
+        ((10**400, 10), ValueError),
+        ((1, "invalid"), TypeError),
+        ((1, [9]), ValueError),
+    ],
+)
+def test_invalid_limits_raise_without_changing_shared_bounds(
+    dimension: str, bounds: tuple[float | str | list[int], ...], error: type[Exception]
+) -> None:
+    """Reject malformed bounds without updating either edge or the shared subplot."""
+    with FFig(ncols=2, sharex=True, sharey=True, show=SHOW) as fig:
+        setter = getattr(fig, f"set_{dimension}lim")
+        setter(10, -10)
+
+        with pytest.raises(error) as caught:
+            setter(*bounds)
+
+        assert caught.type is error
+        for axis in fig.handle_fig.axes:
+            assert getattr(axis, f"get_{dimension}lim")() == (10, -10)

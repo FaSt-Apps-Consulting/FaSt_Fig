@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import matplotlib as mpl
 import numpy as np
 import pytest
-from matplotlib.colors import to_rgba_array
+from matplotlib.colors import to_rgba, to_rgba_array
 from matplotlib.rcsetup import cycler
 
 from fast_fig import FFig
@@ -103,25 +103,41 @@ def test_advancing_cycle_does_not_replace_last_generated_color() -> None:
 
 
 @pytest.mark.parametrize(
-    ("colors", "names", "styles"),
+    ("colors", "names", "styles", "error"),
     [
-        ({"custom": [1, 0, 0]}, [], ["-"]),
-        ({"custom": [1, 0, 0]}, ["missing"], ["-"]),
-        ({"custom": [1, 0, 0]}, ["custom"], []),
-        ({"custom": [1, 0, 0]}, ["custom"], ["not-a-style"]),
-        ({"custom": [-1, 0, 0]}, ["custom"], ["-"]),
+        ({"custom": "black"}, [], ["-"], ValueError),
+        ({"custom": "black"}, ["missing"], ["-"], ValueError),
+        ({"custom": "black"}, ["custom", "missing"], ["-"], ValueError),
+        ({"custom": "black"}, ["custom"], [], ValueError),
+        ({"custom": "black"}, ["custom"], ["-", "not-a-style"], ValueError),
+        ({"custom": "black", "unused": [-1, 0, 0]}, ["custom"], ["-"], ValueError),
+        ({"a": "black"}, "a", ["-"], TypeError),
+        ({"custom": "black"}, ["custom"], "-", TypeError),
     ],
 )
-def test_invalid_cycle_logs_and_preserves_the_previous_cycle(
+def test_invalid_cycle_raises_and_preserves_next_line_and_fill_colors(
     colors: Mapping[str, npt.ArrayLike],
-    names: list[str],
-    styles: list[str],
-    caplog: pytest.LogCaptureFixture,
+    names: str | list[str],
+    styles: str | list[str],
+    error: type[Exception],
 ) -> None:
-    """Reject invalid configuration before changing active axes."""
-    with FFig(show=False) as fig:
+    """Rejection must not reset either native cycle on any managed subplot."""
+    with FFig(ncols=2, show=False) as fig:
+        fig.set_cycle({"r": "red", "g": "green", "b": "blue"}, ["r", "g", "b"], ["-"])
         fig.plot([1, 2])
-        fig.set_cycle(colors, names, styles)
-        assert "set_cycle(): Cannot set cycle for color and linestyle" in caplog.text
-        line = fig.plot([1, 2])[0]
-        np.testing.assert_allclose(np.asarray(line.get_color(), dtype=float), fig.colors["red"])
+        fig.fill([0, 1, 0], [0, 1, 1])
+        fig.next_axis()
+        fig.plot([1, 2])
+        fig.plot([2, 1])
+        fig.fill([0, 1, 0], [0, 1, 1])
+        fig.fill([0, 1, 0], [1, 0, 1])
+
+        with pytest.raises(error):
+            fig.set_cycle(colors, names, styles)
+
+        for index, expected in enumerate(("green", "blue")):
+            fig.subplot(index)
+            (line,) = fig.plot([1, 2])
+            (patch,) = fig.fill([0, 1, 0], [0, 1, 1])
+            assert to_rgba(line.get_color()) == to_rgba(expected)
+            assert patch.get_facecolor() == to_rgba(expected)

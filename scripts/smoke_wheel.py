@@ -3,10 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-# How to run (the wheel supplies all runtime dependencies):
-# uv venv /tmp/wheel-smoke
-# uv pip install --python /tmp/wheel-smoke/bin/python /absolute/path/to/wheel.whl
-# /tmp/wheel-smoke/bin/python -I /absolute/path/to/scripts/smoke_wheel.py
+# Install the wheel in /tmp/wheel-smoke, then run with python -I.
 """Smoke-test the installed fast_fig wheel without the project environment."""
 
 from __future__ import annotations
@@ -90,7 +87,10 @@ def _check_rendering() -> None:
     with TemporaryDirectory() as temp_dir:
         png = Path(temp_dir) / "smoke.png"
         expected = [png, png.with_suffix(".pdf"), png.with_suffix(".svg")]
-        with fast_fig.FFig(show=False, width=10.16, height=7.62) as fig:
+        preset_file = Path(temp_dir) / "presets.json"
+        preset_file.write_text('{"m": {"width": 10.16, "height": 7.62}}', encoding="utf-8")
+        presets = fast_fig.FigPresets.from_json(preset_file)
+        with fast_fig.FFig(show=False, presets=presets) as fig:
             figure_number = fig.handle_fig.number
             _check("Figure was not registered", condition=plt.fignum_exists(figure_number))
             fig.plot([[0, 0, 2], [1, 2, 1], [2, 1, 0]])

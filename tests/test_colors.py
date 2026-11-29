@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -215,11 +214,7 @@ def test_get_next_color_no_plot() -> None:
         )
 
 
-def test_set_cycle_error(caplog: pytest.LogCaptureFixture) -> None:
-    """Test set_cycle error logging."""
-    with (
-        FFig(show=SHOW) as fig,
-        caplog.at_level(logging.ERROR),
-    ):
+def test_set_cycle_reports_invalid_style() -> None:
+    """Identify the invalid linestyle in the error."""
+    with FFig(show=SHOW) as fig, pytest.raises(ValueError, match="not-a-style"):
         fig.set_cycle({"c": [1, 2, 3]}, ["c"], ["not-a-style"])
-        assert "set_cycle(): Cannot set cycle for color and linestyle" in caplog.text

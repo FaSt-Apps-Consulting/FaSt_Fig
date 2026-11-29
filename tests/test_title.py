@@ -6,6 +6,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import pytest
+
 from fast_fig import FFig
 
 if TYPE_CHECKING:
@@ -36,15 +38,14 @@ def test_title_applied_on_save(tmp_path: Path) -> None:
         assert fig.handle_fig._suptitle is None, "No suptitle for single axis!"  # noqa: SLF001
 
 
-def test_title_applied_on_show() -> None:
-    """Title passed to __init__ must be set on the current axis by show()."""
-    with patch("matplotlib.pyplot.show") as mock_show:
-        fig = FFig(show=SHOW, title="Figure Title")
+@pytest.mark.parametrize("block", [False, True])
+def test_show_applies_title_and_forwards_block(*, block: bool) -> None:
+    """Explicit display applies the title and forwards the chosen blocking mode."""
+    with FFig(title="Figure Title") as fig, patch("matplotlib.pyplot.show") as mock_show:
         fig.plot([1, 2, 3])
-        fig.show()
-        mock_show.assert_called_once()
+        fig.show(block=block)
+        mock_show.assert_called_once_with(block=block)
         assert fig.current_axis.get_title() == "Figure Title", "Title should be set!"
-        fig.close()
 
 
 def test_title_with_subplots(tmp_path: Path) -> None:

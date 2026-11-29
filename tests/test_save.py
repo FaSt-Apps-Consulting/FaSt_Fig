@@ -5,11 +5,12 @@
 import logging
 import re
 from pathlib import Path
+from unittest.mock import call, patch
 
 import matplotlib.pyplot as plt
 import pytest
 
-from fast_fig import FFig
+from fast_fig import FFig, class_ffig
 
 # %%
 
@@ -120,6 +121,48 @@ def test_save_draws_owned_figure_without_drawing_active_figure(
         assert paths == ([tmp_path / "owned.png"] if write_file else [])
 
 
+@pytest.mark.parametrize("write_file", [True, False])
+@pytest.mark.parametrize("figure_default", [True, False])
+def test_save_display_override_is_local(
+    tmp_path: Path, *, figure_default: bool, write_file: bool
+) -> None:
+    """A save override wins for that call; omission and None inherit the figure default."""
+    filename = tmp_path / "display.png" if write_file else None
+    figure = FFig() if figure_default else FFig(show=False)
+
+    with figure, patch("matplotlib.pyplot.show") as display:
+        for options, expected in (
+            ({}, figure_default),
+            ({"show": not figure_default}, not figure_default),
+            ({"show": None}, figure_default),
+            ({"show": not figure_default}, not figure_default),
+            ({}, figure_default),
+        ):
+            display.reset_mock()
+            paths = figure.save(filename, **options, dpi=40)
+            assert display.call_args_list == ([call()] if expected else [])
+            assert paths == ([filename] if filename is not None else [])
+
+
+@pytest.mark.parametrize("value", [0, "yes"])
+def test_save_rejects_invalid_show_before_layout_or_export(
+    tmp_path: Path, value: int | str
+) -> None:
+    """Reject invalid display values before changing figure state or writing files."""
+    filename = tmp_path / "invalid.png"
+    with (
+        FFig() as fig,
+        patch.object(class_ffig.FFig, "set_parameters") as layout,
+        patch("matplotlib.pyplot.show") as display,
+    ):
+        with pytest.raises(TypeError, match=r"\bshow\b"):
+            fig.save(filename, show=value)
+
+        layout.assert_not_called()
+        display.assert_not_called()
+        assert not filename.exists()
+
+
 @pytest.mark.parametrize("failure_stage", ["directory", "file"])
 def test_save_propagates_filesystem_failures(failure_stage: str, tmp_path: Path) -> None:
     """Neither creating the parent nor writing the output can silently fail."""
@@ -138,11 +181,13 @@ def test_save_propagates_filesystem_failures(failure_stage: str, tmp_path: Path)
 def test_save_stops_on_first_failed_format_without_hiding_previous_output(tmp_path: Path) -> None:
     """A failure raises; earlier files remain and later formats are not attempted."""
     filename = tmp_path / "partial.png"
-    with FFig(show=False) as fig:
+    with FFig() as fig, patch("matplotlib.pyplot.show") as display:
         fig.plot([1, 2, 3])
 
         with pytest.raises(ValueError, match="not supported"):
             fig.save(filename, "unsupported", "svg", dpi=40)
+
+        display.assert_not_called()
 
     assert filename.is_file()
     assert not filename.with_suffix(".svg").exists()

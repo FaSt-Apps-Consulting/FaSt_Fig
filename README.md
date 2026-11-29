@@ -210,9 +210,8 @@ managed axes in this figure, and applies the configuration to future subplot
 grids. It visits every color for one linestyle before moving to the next style.
 It does not change global color-cycle defaults or other figures.
 
-Unknown names in the sequence produce a warning and are ignored when valid
-names remain. An empty cycle, invalid color, or invalid linestyle is logged by
-`set_cycle()`, leaving the previous configuration unchanged.
+Unknown names in a cycle, an empty sequence, invalid colors, and invalid
+linestyles raise `ValueError` before changing the active configuration.
 
 Matplotlib maintains independent cycle positions for each axis and separate
 line and fill/scatter cycles. `get_next_color()` advances only the current
@@ -223,7 +222,7 @@ the selected subplot available for drawing.
 
 ### Clearing and reusing figures
 
-- `clear()` rebuilds the whole subplot grid and returns whether clearing succeeded.
+- `clear()` rebuilds the whole subplot grid and returns `None` on success.
 - `clf(keep_observers=False)` uses the same figure reset and returns `None`.
 - `cla()` clears only the selected subplot and returns `None`.
 
@@ -234,10 +233,17 @@ line, bar, and surface data; replacing the subplot grid also discards old handle
 Axis clearing also removes colorbar axes automatically created for its data.
 Explicitly supplied `cax` axes remain caller-managed.
 
-`colorbar()` requires the latest surface to remain attached to the current
-subplot in this figure. Missing, removed, or cleared surfaces, and surfaces
-from another subplot, raise `ValueError` instead of producing a misleading
-colorbar. Create a new surface on the selected subplot before adding its colorbar.
+`colorbar()` infers the latest live surface on the selected subplot. You can
+also pass a surface explicitly with the keyword-only `mappable=` argument.
+Missing, removed, cleared, or wrong-subplot surfaces raise `ValueError`.
+Positional `cax` remains supported:
+
+```python
+surface = fig.pcolor(data)
+fig.colorbar(mappable=surface, label="Values")
+# Or use an explicit colorbar axes as the first positional argument:
+fig.colorbar(cax, mappable=surface)
+```
 
 ## Legends and axis limits
 
@@ -279,7 +285,8 @@ Explicit bounds remain fixed: `set_xlim(0, 10)` or `set_ylim([0, 20])`.
 A single finite bound changes only that edge. The sentinel pair
 `(np.inf, -np.inf)` requests automatic fitting; other nonfinite explicit bounds
 leave their edges unchanged. Equal resulting bounds leave the view unchanged without
-warnings. Invalid bound inputs are logged and leave the view unchanged.
+warnings. Invalid bound inputs raise `TypeError` or `ValueError` and preserve the
+prior view.
 
 ## DataFrame Support
 
@@ -339,21 +346,87 @@ validation and cycle configuration.
 
 ## Presets
 
-FaSt_Fig comes with built-in presets that control figure appearance. Available preset templates:
+`FigPresets` is the immutable source configuration for newly created figures.
+The built-in templates are `m` (15x10 cm), `s` (10x8 cm), `l` (20x15 cm),
+`ol` (8x6 cm), `oe` (12x8 cm), and `square` (10x10 cm). Each defines
+`width`, `height`, `fontfamily`, `fontsize`, and `linewidth`.
 
-- `m` (medium): 15x10 cm, sans-serif font, good for general use
-- `s` (small): 10x8 cm, sans-serif font, suitable for small plots
-- `l` (large): 20x15 cm, sans-serif font, ideal for presentations
-- `ol` (Optics Letters): 8x6 cm, serif font, optimized for single line plots
-- `oe` (Optics Express): 12x8 cm, serif font, designed for equation plots
-- `square`: 10x10 cm, serif font, perfect for square plots
+Pass an instance through `FFig(..., presets=...)`, or load a file explicitly:
 
-Each preset defines:
-- `width`: Figure width in cm
-- `height`: Figure height in cm
-- `fontfamily`: Font family (serif or sans-serif)
-- `fontsize`: Font size in points
-- `linewidth`: Line width in points
+```python
+from fast_fig import FFig, FigPresets
+
+defaults = FigPresets()
+custom = FigPresets({"s": {"fontsize": 10}})
+json_presets = FigPresets.from_json("my_presets.json")
+yaml_presets = FigPresets.from_yaml("my_presets.yaml")
+
+with FFig("s", presets=json_presets, width=12) as fig:
+    fig.plot([1, 2, 3])
+    fig.save("plot.png", show=False)
+    source_configuration = fig.presets
+```
+
+The constructor accepts a mapping of overrides and copies, resolves, and
+validates it immediately. `from_json(path)` and `from_yaml(path)` accept a
+string or `Path` and return a new `FigPresets`. No working-directory discovery
+or fallback file loading occurs; choose and load configuration explicitly.
+
+JSON and YAML retain the root shape: named template entries (`"m"`, `"s"`,
+and custom names) sit alongside `"colors"`, `"color_seq"`, and
+`"linestyle_seq"`; there is no `"templates"` wrapper. This complete JSON
+example defines a valid custom palette and matching color cycle:
+
+```json
+{
+  "s": {"fontsize": 10},
+  "paper": {"width": 8, "height": 6, "fontfamily": "serif"},
+  "colors": {
+    "ink": [20, 40, 80],
+    "accent": "#c05030"
+  },
+  "color_seq": ["ink", "accent"],
+  "linestyle_seq": ["-", "--"]
+}
+```
+
+Overriding a built-in template merges supplied fields into that template;
+unspecified small-template dimensions remain 10x8 cm. A custom template starts
+with the original built-in medium values, then applies its fields. Palette,
+`color_seq`, and `linestyle_seq` each replace their whole corresponding
+section. The final palette and cycles are validated together, so every cycle
+name must exist in the resulting palette and cycle sequences cannot be empty.
+Invalid fields, colors, styles, or references raise errors during construction
+or loading.
+
+Configuration precedence is built-in defaults, then explicit `FigPresets`,
+then constructor overrides such as `width=12` or `fontsize=14`. `fig.presets`
+is a read-only property exposing the source configuration through read-only
+`templates`, `colors`, `color_seq`, and `linestyle_seq`. Template mappings,
+palette values, and sequences are immutable. Constructor overrides and later
+runtime styling do not change this source snapshot.
+
+The canonical preset module is `fast_fig.fig_presets`. `FigPresets` and its
+read-only template value type, `FigTemplate`, can also be imported directly
+from `fast_fig`:
+
+```python
+from fast_fig import FigPresets, FigTemplate
+from fast_fig.fig_presets import generate_file
+
+template: FigTemplate = FigPresets().templates["s"]
+generate_file("presets.json")
+```
+
+`generate_file()` writes explicit example JSON/YAML files from the built-in
+defaults. It does not discover or load files. Existing imports from
+`fast_fig.presets`, including `FigPresets` and `generate_file`, remain compatible
+re-exports of the canonical implementation.
+The former `define_presets`, `fill_preset`, and `load_config` helpers and
+mutable `DEFAULT_PRESETS` are removed. Use `FigPresets(mapping)`,
+`FigPresets({"custom": partial}).templates["custom"]`, explicit
+`FigPresets.from_json(...)` / `from_yaml(...)`, and a new `FigPresets()`
+instance with its read-only properties, respectively.
 
 Font and line defaults belong to each FFig. Creating another figure, selecting
 subplots, or clearing and recreating axes does not replace them. Relevant FFig
@@ -362,48 +435,46 @@ configuration afterward, including when a call raises an error. Explicit styling
 arguments, such as `plot(..., linewidth=4)` or `set_title(..., fontsize=15)`, take
 precedence over the template.
 
-You can use presets in three ways:
-
-1. Use a built-in preset:
-```python
-fig = FFig("l")  # Use large preset
-```
-
-2. Load custom presets from a file:
-```python
-fig = FFig("m", presets="my_presets.yaml")  # YAML format
-fig = FFig("m", presets="my_presets.json")  # or JSON format
-```
-
-3. Override specific preset values:
-```python
-fig = FFig("m", width=12, fontsize=14)  # Override width and fontsize
-```
-
-The preset system also includes color sequences and line styles that cycle automatically when plotting multiple lines:
+The built-in color sequence is blue, red, green, orange; the built-in
+linestyles are solid (`-`), dashed (`--`), dotted (`:`), and dash-dot (`-.`).
 - Default colors: blue, red, green, orange
 - Default line styles: solid (-), dashed (--), dotted (:), dash-dot (-.)
 
-Configuration precedence, from lowest to highest:
+## Breaking changes and migration
 
-1. Built-in presets.
-2. The first available file in the current working directory:
-   `fast_fig_presets.yaml`, `fast_fig_presets.yml`, then `fast_fig_presets.json`.
-   Only one discovered file is loaded. YAML discovery requires PyYAML.
-3. The dictionary or file passed explicitly as `presets=...`.
-4. Explicit constructor arguments such as `width=12` or `fontsize=14`.
+The following changes require updates when moving from the previous public API.
+Invalid operations now raise `TypeError` or `ValueError` rather than logging,
+silently selecting a default, or returning a failure boolean.
 
-Configuration layers replace entire top-level entries, including named templates,
-`colors`, and cycle sequences; nested dictionaries are not merged. Missing fields
-in a replacement template use medium defaults: 15×10 cm, sans-serif, 12-point
-font, and 2-point lines. For example, `{"l": {"width": 25}}` uses height 10,
-not the built-in large template's height 15. Unrelated templates remain available.
+| Previous behavior or call | New behavior or migration |
+| --- | --- |
+| `FFig(presets="a.json")` or `FFig(presets=Path("a.yaml"))` | Load explicitly with `FFig(presets=FigPresets.from_json("a.json"))` or `FigPresets.from_yaml("a.yaml")`. |
+| `FFig(presets={...})` | Wrap mappings with `FFig(presets=FigPresets({...}))`. |
+| Working-directory preset discovery or fallback to a file | Construct `FigPresets()` or explicitly load a chosen JSON/YAML file. |
+| Unknown template silently selects medium | Unknown requested names raise `ValueError`; choose a listed template. |
+| Partial `{"s": {"fontsize": 10}}` inherits medium dimensions | Built-in template fields merge into that built-in template, retaining small dimensions. Custom templates inherit original medium values. |
+| Mutate/replace `fig.presets`, or read `fig.presets["s"]` | Inspect `fig.presets.templates["s"]`; construct a new `FigPresets` and `FFig` to change source configuration. |
+| Cycle names are skipped with warnings; invalid cycles/limits are logged | Invalid references and values raise `TypeError` or `ValueError`; correct the input and retry. |
+| `clear()` or `close()` reports success with a boolean | Successful lifecycle calls return `None`; failures raise. |
+| Reuse after `close()` is unsupported | `close()` deregisters the window from pyplot; the Python object remains usable for plotting, clearing, and export. |
+| `fig.count(...)`, `fig.reshape(...)`, or other accidentally delegated container methods | Use explicit handles such as `fig.handle_plot` or `fig.handle_axis` and their documented Matplotlib APIs. |
+| `fig.plot(data=values)` supplies the primary data argument | Pass primary data positionally (`fig.plot(values)`); `data=` is reserved for Matplotlib's named-data mapping. |
+| `define_presets(mapping)` | Use `FigPresets(mapping)` and its read-only inspection properties. |
+| `fill_preset(partial)` | Use `FigPresets({"custom": partial}).templates["custom"]`. |
+| `load_config(path)` | Use `FigPresets.from_json(path)` or `FigPresets.from_yaml(path)`. |
+| Mutate/import `DEFAULT_PRESETS` | Construct `FigPresets()` and inspect its read-only properties. |
 
-Each result owns independent copies of its templates, palettes, and sequences.
-Completing or editing a figure's presets does not modify the supplied dictionary,
-built-in defaults, or other figures. An explicit missing preset file raises
-`FileNotFoundError`; malformed or unsupported files raise `ValueError`.
-Document roots and templates must be dictionaries; other shapes raise `TypeError`.
+`generate_file(...)` remains an explicit writer of built-in JSON/YAML examples.
+It neither discovers nor loads ambient configuration.
+
+These compatible controls and correctness fixes do not require migration:
+
+| Behavior | Current contract |
+| --- | --- |
+| Save display | `save()` displays by default. `FFig(show=False)` disables inherited display; `save(..., show=False)` or `show=True` overrides one call; `show=None` inherits the constructor setting. `show()` remains available, including `show(block=True)`. |
+| Native log plotting | `semilogx()` and `semilogy()` apply scale options through Matplotlib's native scale methods. |
+| Grid replacement | Invalid grid options raise before replacing the existing subplot grid. |
+| Colorbar source | Inference uses the selected subplot's live mappable. Pass `mappable=surface` explicitly when needed; positional `cax` remains supported. |
 
 ## Contributing
 

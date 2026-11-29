@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Organize presets in `fig_presets.py`, validated values in `_preset_model.py`, and shared palette/cycle rules in `_palette.py`. Preserve `fast_fig.presets` imports and expose the read-only `FigTemplate` type through the public API.
+- Breaking: Replace raw mappings, paths, ambient preset discovery, mutable `DEFAULT_PRESETS`, and the `define_presets()`, `fill_preset()`, and `load_config()` helpers with explicit `FigPresets(...)`, `FigPresets.from_json()` / `.from_yaml()`, and read-only `fig.presets.templates`, `.colors`, `.color_seq`, and `.linestyle_seq`. `FFig(..., presets=...)` accepts only `FigPresets` or `None`; constructor style overrides take precedence over preset values.
+- Breaking: Unknown template names and unsupported or invalid preset fields, color references, limits, and cycles raise errors instead of selecting defaults, being ignored, warned about, or logged. `clear()`, `clf()`, and `close()` return `None` on success; use `fig.handle_plot` or `fig.handle_axis` for container operations rather than forwarded list/array methods.
+- Breaking: `fig.plot(data=...)` now uses Matplotlib's named-data mapping semantics; pass positional data to plot an array. Use `fig.colorbar(mappable=surface)` to specify a surface explicitly; positional `cax` remains supported.
+- Compatible addition: Saving still displays by default (`FFig(show=True)` when omitted). `FFig(show=False)` disables automatic display, and `save(..., show=True/False)` overrides the figure default for that call. Explicit `fig.show(block=...)` remains available.
+- Fix: Apply native logarithmic scale options in `semilogx()` and `semilogy()`, preserve existing plots when a replacement subplot grid is rejected, and infer colorbars from the selected subplot's live mappable.
+- Preserve `fast_fig.presets.generate_file()` as an explicit writer of built-in JSON/YAML examples; it does not discover configuration files.
 - Document the existing `set_current_axis()` selector, including row-wise indexing, wrapping, and plot preservation; add direct plot-routing regression coverage.
 - Align watermark position annotations and defaults with Matplotlib's integer pixel offset contract.
 - Separate reusable source verification, one artifact build, downloaded-artifact validation, and deployment; share verification commands across CI providers.

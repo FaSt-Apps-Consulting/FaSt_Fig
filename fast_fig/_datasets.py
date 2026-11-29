@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Fabian Stutzki
-"""Identify primary dataset artists and resolve their subplot-local colors."""
+"""Identify and track subplot-local datasets and colorbar sources."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from weakref import WeakKeyDictionary, ref
 
 import numpy as np
 from matplotlib.artist import Artist
+from matplotlib.cm import ScalarMappable
 from matplotlib.collections import Collection
 from matplotlib.container import BarContainer, Container, ErrorbarContainer, StemContainer
 from matplotlib.contour import ContourSet
@@ -18,6 +19,7 @@ from matplotlib.patches import Patch
 from matplotlib.streamplot import StreamplotSet
 
 from ._artist_colors import artist_color
+from ._mappables import attached_mappable, track_mappable
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -145,16 +147,49 @@ def primary_artists(result: PlotResult, method_name: str = "") -> list[ColorArti
     return artists
 
 
+def _mappables(result: PlotResult) -> Iterable[ScalarMappable]:
+    """Find native mappables, including those returned alongside numeric results."""
+    match result:
+        case ScalarMappable():
+            yield result
+        case Mapping():
+            for value in result.values():
+                yield from _mappables(value)
+        case str() | np.ndarray():
+            return
+        case Sequence():
+            for value in result:
+                yield from _mappables(value)
+        case (
+            Artist()
+            | Container()
+            | ContourSet()
+            | StreamplotSet()
+            | _WedgeResult()
+            | _GroupedBarResult()
+            | np.generic()
+            | int()
+            | float()
+            | None
+        ):
+            return
+        case unreachable:
+            assert_never(unreachable)
+
+
 class DatasetHistory:
-    """Keep weak references to primary dataset artists independently for each subplot."""
+    """Keep weak, independent histories for dataset colors and mappables on each subplot."""
 
     def __init__(self) -> None:
         """Start without retaining axes or their data."""
         self._artists: WeakKeyDictionary[Axes, list[ReferenceType[ColorArtist]]] = (
             WeakKeyDictionary()
         )
+        self._mappables: WeakKeyDictionary[Axes, list[ReferenceType[ScalarMappable]]] = (
+            WeakKeyDictionary()
+        )
 
-    def record(self, axis: Axes, artists: Iterable[ColorArtist]) -> None:
+    def record(self, axis: Axes, artists: Iterable[ColorArtist], result: PlotResult) -> None:
         """Record completed plotting results and forget removed or moved artists."""
         history = [
             reference
@@ -164,12 +199,44 @@ class DatasetHistory:
         history.extend(ref(artist) for artist in artists if artist.axes is axis)
         self._artists[axis] = history
 
+        candidates = tuple(_mappables(result))
+        if candidates:
+            children = set(axis.get_children())
+            live = [
+                reference
+                for reference in self._mappables.get(axis, ())
+                if (mappable := reference()) is not None
+                and attached_mappable(mappable, axis, children)
+            ]
+            live.extend(
+                reference
+                for candidate in candidates
+                if (reference := track_mappable(candidate, axis, children)) is not None
+            )
+            self._mappables[axis] = live
+
+    def resolve_mappable(
+        self, axis: Axes, explicit: ScalarMappable | None
+    ) -> ScalarMappable | None:
+        """Resolve an explicit source or the most recent still-attached result."""
+        children = set(axis.get_children())
+        if explicit is not None:
+            return explicit if attached_mappable(explicit, axis, children) else None
+        for reference in reversed(self._mappables.get(axis, ())):
+            if (mappable := reference()) is not None and attached_mappable(
+                mappable, axis, children
+            ):
+                return mappable
+        return None
+
     def clear(self, axis: Axes | None = None) -> None:
         """Forget either one cleared subplot or an entire rebuilt figure."""
         if axis is None:
             self._artists.clear()
+            self._mappables.clear()
         else:
             self._artists.pop(axis, None)
+            self._mappables.pop(axis, None)
 
     def last_color(self, axis: Axes) -> npt.ArrayLike:
         """Resolve the last remaining primary dataset's color on this subplot."""

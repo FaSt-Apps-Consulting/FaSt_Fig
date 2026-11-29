@@ -1,19 +1,17 @@
 # Copyright (c) 2023 Fabian Stutzki
-"""Tests for compatibility and optional dependencies."""
+"""Tests for compatibility across Matplotlib versions."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pytest
 from matplotlib.transforms import Bbox
 
-from fast_fig import FFig, class_ffig
+from fast_fig import FFig
 
 if TYPE_CHECKING:
     import pytest
-
 
 SHOW = False
 
@@ -33,12 +31,3 @@ def test_collection_limits_without_native_relim_support(monkeypatch: pytest.Monk
 
         np.testing.assert_allclose(axis.get_xlim(), [2, 6])
         np.testing.assert_allclose(axis.get_ylim(), [3, 9])
-
-
-def test_pandas_not_available(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Test behavior when pandas is not available."""
-    monkeypatch.setattr(class_ffig, "PANDAS_AVAILABLE", False)
-
-    with FFig(show=SHOW) as fig:
-        # This hits fallback plotting logic when pandas is "missing"
-        fig.plot([1, 2, 3])

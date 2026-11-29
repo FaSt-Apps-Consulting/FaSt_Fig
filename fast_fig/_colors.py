@@ -1,29 +1,27 @@
 # Copyright (c) 2023 Fabian Stutzki
-"""Own palette validation, axis cycles, and plotted color tracking."""
+"""Own mutable figure palettes, axis cycles, and plotted color tracking."""
 
 from __future__ import annotations
 
-import logging
 from functools import wraps
 from typing import TYPE_CHECKING, Final, Protocol
 from weakref import WeakSet
 
 import numpy as np
-from matplotlib.colors import to_rgba
 from matplotlib.rcsetup import cycler
 
 from ._datasets import DatasetHistory, primary_artists
+from ._palette import linestyle_cycle, normalize_palette
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     import numpy.typing as npt
+    from cycler import Cycler
     from matplotlib.axes import Axes
+    from matplotlib.cm import ScalarMappable
 
     from ._datasets import PlotResult
-
-_BYTE_MAX: Final = 255
-_RGBA_CHANNELS: Final = 4
 
 # Only data-artist entry points belong here; font styling is handled separately.
 AXES_PLOT_METHODS: Final[frozenset[str]] = frozenset(
@@ -118,82 +116,39 @@ class _PlotMethod[**P, T](Protocol):
         ...
 
 
-class ColorValidationError(ValueError):
-    """A palette or cycle configuration cannot produce valid colors."""
-
-
 class ColorManager:
     """Own mutable palette, cycle configuration, and weak artist history for one figure."""
 
     def __init__(
         self,
-        colors: Mapping[str, npt.ArrayLike],
+        colors: Mapping[str, tuple[float, ...]],
         color_seq: Sequence[str],
         linestyle_seq: Sequence[str],
     ) -> None:
-        """Validate the palette and configure a cycle without changing global defaults."""
-        self.logger = logging.getLogger(self.__class__.__name__)
-        self.palette = self._normalize_palette(colors)
+        """Own a writable copy of the validated palette and configure the initial cycle."""
+        self.palette = {name: np.array(color, dtype=float) for name, color in colors.items()}
         self._axes: WeakSet[Axes] = WeakSet()
         self._datasets = DatasetHistory()
-        self.set_cycle(self.palette, color_seq, linestyle_seq)
+        self.set_cycle(colors, color_seq, linestyle_seq)
 
-    @staticmethod
-    def _normalize_palette(
-        colors: Mapping[str, npt.ArrayLike],
-    ) -> MutableMapping[str, npt.NDArray[np.float64]]:
-        """Copy and normalize RGB/RGBA components at the palette input boundary."""
-        palette: dict[str, npt.NDArray[np.float64]] = {}
-        for name, value in colors.items():
-            try:
-                match value:
-                    case str():
-                        normalized = np.asarray(to_rgba(value), dtype=float)
-                    case _:
-                        normalized = np.array(value, dtype=float, copy=True)
-                        if (
-                            normalized.ndim != 1
-                            or normalized.size not in (3, 4)
-                            or not np.isfinite(normalized).all()
-                        ):
-                            msg = "expected finite RGB or RGBA components"
-                            raise ColorValidationError(msg)
-                        if np.any(normalized < 0) or np.any(normalized > _BYTE_MAX):
-                            msg = "components must be between 0 and 255"
-                            raise ColorValidationError(msg)
-                        scale = np.ones(normalized.size)
-                        if np.max(normalized[:3]) > 1:
-                            scale[:3] = _BYTE_MAX
-                        if normalized.size == _RGBA_CHANNELS and normalized[3] > 1:
-                            scale[3] = _BYTE_MAX
-                        normalized = normalized / scale
-                        to_rgba(normalized)
-            except (ValueError, TypeError) as error:
-                msg = f"Invalid palette color {name!r}: {error}"
-                raise ColorValidationError(msg) from error
-            palette[name] = normalized
-        return palette
+    @property
+    def configured_cycle(self) -> Cycler:
+        """Return the cycle configuration without advancing any axis."""
+        return self._cycle
 
     def set_palette(self, colors: Mapping[str, npt.ArrayLike]) -> None:
         """Replace the exposed palette after validation, leaving the active cycle unchanged."""
-        self.palette = self._normalize_palette(colors)
+        self.palette = normalize_palette(colors)
 
     def set_cycle(
         self,
-        colors: Mapping[str, npt.ArrayLike],
+        colors: Mapping[str, tuple[float, ...]],
         color_seq: Sequence[str],
         linestyle_seq: Sequence[str],
     ) -> None:
-        """Validate a cycle before applying it to all managed axes."""
-        palette = self._normalize_palette(colors)
-        values = [palette[name] for name in color_seq if name in palette]
-        if len(values) == 0 or len(linestyle_seq) == 0:
-            msg = "A cycle requires at least one known color and one linestyle"
-            raise ColorValidationError(msg)
-        cycle = cycler(linestyle=list(linestyle_seq)) * cycler(color=values)
-        unknown = [name for name in color_seq if name not in palette]
-        if unknown:
-            self.logger.warning("Ignoring unknown cycle colors: %s", ", ".join(unknown))
+        """Build a cycle from validated colors and sequences before installing it."""
+        values = [np.array(colors[name], dtype=float) for name in color_seq]
+        cycle = linestyle_cycle(linestyle_seq) * cycler(color=values)
         for axis in self._axes:
             axis.set_prop_cycle(cycle)
         self._cycle = cycle
@@ -243,7 +198,7 @@ class ColorManager:
                     if child not in previous
                     for artist in primary_artists(child)
                 ]
-            self._datasets.record(axis, artists)
+            self._datasets.record(axis, artists, result)
             return result
 
         return tracked
@@ -251,3 +206,9 @@ class ColorManager:
     def last_color(self, axis: Axes) -> npt.ArrayLike:
         """Return the last remaining primary dataset color on the requested subplot."""
         return self._datasets.last_color(axis)
+
+    def resolve_mappable(
+        self, axis: Axes, explicit: ScalarMappable | None
+    ) -> ScalarMappable | None:
+        """Resolve a live colorbar source from the subplot's results or explicit input."""
+        return self._datasets.resolve_mappable(axis, explicit)

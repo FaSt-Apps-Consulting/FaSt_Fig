@@ -30,9 +30,16 @@ def set_limits(
         case unreachable:
             assert_never(unreachable)
 
-    lower = np.asarray(bounds[0], dtype=float)
+    try:
+        lower = np.asarray(bounds[0], dtype=float)
+    except OverflowError as error:
+        msg = "Limits must be representable as floats"
+        raise ValueError(msg) from error
     if lower.ndim == 0:
         low, high = float(lower), bounds[1]
+        if np.ndim(high) != 0:
+            msg = "The upper limit must be a scalar when supplied separately"
+            raise ValueError(msg)
     else:
         if lower.shape != (2,):
             msg = "Limits must be a scalar or a pair of bounds"

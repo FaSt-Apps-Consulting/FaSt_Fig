@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import matplotlib as mpl
 import numpy as np
 import numpy.typing as npt
+import pandas as pd
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
@@ -15,13 +16,6 @@ from fast_fig import FFig
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-try:
-    import pandas as pd
-
-    PANDAS_AVAILABLE = True
-except ImportError:
-    PANDAS_AVAILABLE = False
 
 SHOW = False  # Set to False for automated tests
 RNG = np.random.default_rng(42)
@@ -135,7 +129,6 @@ def test_semilogy() -> None:
         )
 
 
-@pytest.mark.skipif(not PANDAS_AVAILABLE, reason="pandas not installed")
 def test_plot_dataframe() -> None:
     """Test plot of pandas DataFrame with two columns and index."""
     fig = FFig(show=SHOW)
@@ -160,14 +153,21 @@ def test_plot_dataframe() -> None:
     fig.close()
 
 
-@pytest.mark.skipif(not PANDAS_AVAILABLE, reason="pandas not installed")
-def test_dataframe_plot_error_keeps_successful_column_color() -> None:
+@pytest.mark.parametrize("method", ["plot", "semilogx", "semilogy"])
+def test_dataframe_plot_error_keeps_successful_column_color(method: str) -> None:
     """A later column error preserves the color of a line already created."""
-    data = pd.DataFrame({"valid": [1, 2], "invalid": [object(), object()]})
+    data = pd.DataFrame({"valid": [1, 2], "invalid": [object(), object()]}, index=[1, 2])
     with FFig(show=SHOW) as fig:
         with pytest.raises(TypeError):
-            fig.plot(data)
-        np.testing.assert_allclose(np.asarray(fig.last_color, dtype=float), fig.colors["blue"])
+            getattr(fig, method)(data)
+        (line,) = fig.current_axis.lines
+        assert line.get_label() == "valid"
+        np.testing.assert_array_equal(line.get_xydata(), [[1, 1], [2, 2]])
+        np.testing.assert_allclose(
+            np.asarray(fig.last_color, dtype=float), np.asarray(line.get_color(), dtype=float)
+        )
+        if method != "plot":
+            assert getattr(fig.current_axis, f"get_{method[-1]}scale")() == "log"
 
 
 @pytest.mark.parametrize("plot_method", ["bar", "bar_plot"])
@@ -246,10 +246,6 @@ def test_plot_explicit_matrix_coordinates(
 
 def test_plot_dataframe_index_name() -> None:
     """Test plot with DataFrame that has a named index."""
-    if not PANDAS_AVAILABLE:
-        pytest.skip("pandas not available")
-    import pandas as pd  # noqa: PLC0415
-
     df = pd.DataFrame({"A": [1, 2, 3]}, index=[10, 20, 30])
     df.index.name = "MyIndex"
     with FFig(show=SHOW) as fig:

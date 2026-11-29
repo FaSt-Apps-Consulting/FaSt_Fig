@@ -46,7 +46,7 @@ def test_clearing_discards_stale_handles_and_colorbar(
         assert fig.handle_bar is None
         assert fig.handle_surface is None
         assert len(fig.handle_fig.axes) == expected_axes
-        with pytest.raises(ValueError, match="live surface"):
+        with pytest.raises(ValueError, match="live mappable"):
             fig.colorbar()
         surface = fig.pcolor([[10, 20], [30, 40]])
         assert fig.colorbar().mappable is surface
@@ -78,6 +78,8 @@ def test_cla_preserves_other_subplot_data_handles_and_cycle() -> None:
         assert fig.handle_bar is bars
         assert fig.handle_surface is surface
         assert to_rgba(fig.plot([5, 6])[0].get_color()) == to_rgba("red")
+        with pytest.raises(ValueError, match="live mappable"):
+            fig.colorbar()
         fig.subplot(1)
         assert to_rgba(fig.plot([7, 8])[0].get_color()) == to_rgba("blue")
         assert fig.colorbar().mappable is surface
@@ -103,15 +105,17 @@ def test_colorbar_rejects_missing_or_detached_surfaces(
             case unreachable:
                 assert_never(unreachable)
 
-        with pytest.raises(ValueError, match="live surface"):
+        axes = fig.handle_fig.axes
+        with pytest.raises(ValueError, match="live mappable"):
             fig.colorbar()
+        assert fig.handle_fig.axes == axes
 
 
 def test_cla_preserves_caller_managed_colorbar_axes() -> None:
     """An explicit colorbar axes remains part of the caller's configured grid."""
     with FFig(ncols=2, show=SHOW) as fig:
         fig.pcolor([[1, 2], [3, 4]])
-        cax = fig.handle_axis[1]
+        cax = fig.handle_fig.axes[1]
         colorbar = fig.colorbar(cax)
 
         fig.cla()
@@ -135,3 +139,17 @@ def test_removed_colorbar_can_be_collected_before_axis_clear() -> None:
         assert reference() is None
         fig.cla()
         assert fig.plot([1, 2])[0].axes in fig.handle_fig.axes
+
+
+def test_cla_removes_automatic_colorbar_after_its_mappable_is_removed() -> None:
+    """A detached source must not prevent FFig from clearing its subplot."""
+    with FFig(show=SHOW) as fig:
+        image = fig.imshow([[1, 2], [3, 4]])
+        colorbar = fig.colorbar(use_gridspec=False)
+        image.remove()
+
+        fig.cla()
+
+        assert fig.handle_fig.axes == [fig.current_axis]
+        assert colorbar.ax not in fig.handle_fig.axes
+        assert image.colorbar is None

@@ -1,6 +1,8 @@
 # Copyright (c) 2023 Fabian Stutzki
 # ruff: noqa: N999
-"""Init script for fast_fig to access class FFig more easily."""
+"""Public figure and preset configuration APIs."""
 
-from . import presets  # noqa: F401
-from .class_ffig import FFig  # noqa: F401
+from . import presets as presets
+from .class_ffig import FFig as FFig
+from .fig_presets import FigPresets as FigPresets
+from .fig_presets import FigTemplate as FigTemplate
