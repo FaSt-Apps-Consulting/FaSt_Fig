@@ -20,7 +20,7 @@ fig.show()
 fig = FFig("l", nrows=2, sharex=True)  # create figure with template l=large
 fig.plot([1, 2, 3, 1, 2, 3, 4, 1, 1])  # plot first data set
 fig.set_title("First data set")  # set title for subplot
-fig.subplot()  # set focus to next subplot/axis
+fig.next_axis()  # set focus to next subplot/axis
 fig.plot([0, 1, 2, 3, 4], [0, 1, 1, 2, 3], label="rand1")  # plot data to second subplot
 fig.plot([2, 3, 4, 5], [1, 3, 1, 1], label="rand2")  # plot data to second subplot
 fig.legend()  # generate legend
@@ -45,13 +45,13 @@ fig.show()
 
 # %% Plot several lines with one matrix
 rng = np.random.default_rng(42)
-mat = np.array(
+mat = np.column_stack(
     [
-        [1, 2, 3, 4, 5, 6, 7, 8],
+        np.arange(1, 9),
         rng.standard_normal(8),
         2 * rng.standard_normal(8),
         1.5 * rng.standard_normal(8),
-    ],
+    ]
 )
 fig = FFig()
 fig.plot(mat)
@@ -80,18 +80,18 @@ fig.plot([1, 2, 3, 1, 2, 3, 4, 1, 1])  # plot first data set
 fig.set_xlabel("Number of values")
 fig.set_ylabel("Count")
 
-fig.subplot()
+fig.next_axis()  # set focus to next subplot/axis
 fig.pcolor(e_gauss)
 fig.set_title("Profile")
 fig.set_ylabel("Y-Axis")
 
-fig.subplot()  # set focus to next subplot/axis
+fig.next_axis()  # set focus to next subplot/axis
 fig.plot([0, 1, 2, 3, 4], [0, 1, 1, 2, 3], label="A")  # plot data to second subplot
 fig.plot([2, 3, 4, 5], [1, 3, 1, 1], label="B")  # plot data to second subplot
 fig.legend()  # generate legend
 fig.grid()  # show translucent grid to highlight major ticks
 
-fig.subplot()
+fig.next_axis()  # set focus to next subplot/axis
 fig.pcolor(e_gauss)
 fig.contour(e_gauss, [0.2], colors="white", alpha=0.8, linestyles="dashed")
 fig.set_title("20% contour")

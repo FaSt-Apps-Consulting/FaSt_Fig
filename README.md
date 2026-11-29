@@ -97,6 +97,34 @@ with FFig("l", nrows=2, sharex=True) as fig:  # Large template, 2 rows sharing x
     # Figure automatically closed when exiting the with block
 ```
 
+## Selecting a Subplot
+
+Use `set_current_axis(index)` to select an existing subplot for subsequent
+plotting, labels, legends, and limits. Indices start at zero and run across each
+row. For two rows and three columns, they are:
+
+```text
+0  1  2
+3  4  5
+```
+
+```python
+with FFig(nrows=2, ncols=3) as fig:
+    fig.set_current_axis(3)  # Fourth subplot: bottom-left
+    fig.plot([1, 2, 3], [4, 5, 6])
+    fig.set_title("Fourth plot")
+    fig.save("subplots.png")
+```
+
+Selection preserves the grid and existing plots. Use `fig.next_axis()` to
+advance; it wraps from the last subplot to the first. Calling
+`fig.set_current_axis()` without an index also advances. Explicit indices wrap
+too: `-1` selects the last subplot.
+
+`fig.subplot(3)` remains a shorthand for selection. Passing grid dimensions,
+such as `fig.subplot(nrows=2, ncols=3)`, creates a new grid and clears existing
+plots.
+
 ## Plot Types
 
 FaSt_Fig supports all plots of matplotlib.

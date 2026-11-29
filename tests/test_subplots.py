@@ -10,6 +10,35 @@ from fast_fig import FFig
 SHOW = False
 
 
+@pytest.mark.parametrize(
+    ("grid", "index", "expected"),
+    [
+        ((2, 3), 3, 3),
+        ((1, 3), 2, 2),
+        ((3, 1), 2, 2),
+        ((1, 1), 0, 0),
+        ((2, 3), -1, 5),
+        ((2, 3), 6, 0),
+        ((2, 3), None, 1),
+    ],
+)
+def test_set_current_axis_routes_plot_without_clearing(
+    grid: tuple[int, int], index: int | None, expected: int
+) -> None:
+    """Direct selection routes new artists and preserves plots on other axes."""
+    nrows, ncols = grid
+    with FFig(nrows=nrows, ncols=ncols, show=SHOW) as fig:
+        fig.plot([0, 1], [2, 3])
+
+        fig.set_current_axis(index)
+        fig.plot([0, 1], [4, 5])
+
+        assert len(fig.handle_fig.axes) == nrows * ncols
+        assert [len(axis.lines) for axis in fig.handle_fig.axes] == [
+            int(slot == 0) + int(slot == expected) for slot in range(nrows * ncols)
+        ]
+
+
 def test_subplot_nrows() -> None:
     """Test subplot with nrows."""
     fig = FFig(show=SHOW)

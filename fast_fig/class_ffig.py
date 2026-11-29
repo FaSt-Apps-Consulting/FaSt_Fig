@@ -332,7 +332,28 @@ class FFig:
         return self._color_manager.last_color(self.current_axis)
 
     def set_current_axis(self: FFig, index: int | None = None) -> None:
-        """Set current axis index."""
+        """Select the existing subplot used by subsequent plotting and styling calls.
+
+        Parameters
+        ----------
+        index : int | None, optional
+            Zero-based index, ordered left to right across each row. For a grid
+            with two rows and three columns, index 3 selects the bottom-left
+            subplot. Indices wrap around the grid; -1 selects the last subplot.
+            Omitting the index advances to the next subplot, like next_axis().
+
+        Notes
+        -----
+        Selecting an axis preserves the grid and existing artists. Use subplot()
+        with nrows or ncols to create a new grid instead.
+
+        Examples
+        --------
+        >>> fig = FFig(nrows=2, ncols=3, show=False)
+        >>> fig.set_current_axis(3)  # Select the fourth subplot
+        >>> fig.close()
+
+        """
         # Overwrite subplot_index with named argument
         if index is None:
             self.subplot_index += 1
