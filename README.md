@@ -41,8 +41,9 @@ fig.save("plot.png", "pdf")
 `[Path("plot.png"), Path("plot.pdf"), Path("plot.svg")]` in that order.
 The filename's suffix comes first, followed by additional suffixes in request
 order. Repeated suffixes are written once; `"pdf"` and `".pdf"` are equivalent.
-Missing parent directories are created. A filename without a suffix uses `.png`
-and logs a warning.
+Missing parent directories are created. A filename without a supported
+suffix keeps its whole name, gains `.png`, and logs a warning: `save("run_0.5")`
+writes `run_0.5.png`.
 
 Resolution defaults to **300 dpi**. Override it with `dpi=600` or a positional
 integer: `save("plot.png", 600, "pdf")`. When positional integers are supplied,
@@ -51,15 +52,21 @@ the last one takes precedence over the keyword DPI. Other save options, such as
 An explicit `format=` also retains native semantics: it overrides the encoding
 for every output without changing the returned filenames.
 
-Saving applies the title and layout, writes this figure, and draws its own
+Saving applies the layout, writes this figure, and draws its own
 canvas. Another figure being active in pyplot does not redirect drawing.
-`save(None)` applies the same title/layout and redraws without writing files,
+`save(None)` applies the same layout and redraws without writing files,
 returning `[]`. The figure's `show` setting still controls display afterward.
 
 Export failures raise their original exceptions immediately, including filesystem
 errors and unsupported-format errors. No partial success list is returned.
 Earlier files remain on disk if a later export fails; later formats are not
 attempted. Failed or incomplete files are not automatically removed.
+
+## Titles
+
+`FFig(title="Overview")` titles the axis of a single-plot figure, or the whole
+figure when it has several subplots. A later `set_title()` or `suptitle()`
+replaces it. Assigning `fig.title` changes it; clearing the figure restores it.
 
 ## Array Input
 

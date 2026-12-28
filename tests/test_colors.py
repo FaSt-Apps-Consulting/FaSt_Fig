@@ -218,3 +218,12 @@ def test_set_cycle_reports_invalid_style() -> None:
     """Identify the invalid linestyle in the error."""
     with FFig(show=SHOW) as fig, pytest.raises(ValueError, match="not-a-style"):
         fig.set_cycle({"c": [1, 2, 3]}, ["c"], ["not-a-style"])
+
+
+def test_fill_between_starts_the_cycle_on_an_empty_subplot() -> None:
+    """Without a dataset to follow, a fill takes the first cycle color."""
+    with FFig(show=False) as fig:
+        fig.set_cycle({"red": "red", "blue": "blue"}, ["red", "blue"], ["-"])
+        fill = fig.fill_between([1, 2], [3, 4])
+        assert to_rgba(fill.get_facecolor()[0][:3]) == to_rgba("red")
+        assert to_rgba(fig.plot([1, 2])[0].get_color()) == to_rgba("blue")

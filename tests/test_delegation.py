@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Fabian Stutzki
 """Verify the boundary between facade forwarding and explicit native handles."""
 
+import copy
+
 import numpy as np
 import pytest
 
@@ -45,3 +47,11 @@ def test_array_operations_require_explicit_grid(
         assert grid.shape == shape
         assert list(grid.reshape(-1)) == fig.handle_fig.axes
         assert not hasattr(fig, "reshape")
+
+
+def test_shallow_copy_shares_the_native_figure() -> None:
+    """Copying must not recurse while the copy has no handles yet."""
+    with FFig(show=False) as fig:
+        assert copy.copy(fig).handle_fig is fig.handle_fig
+        with pytest.raises(AttributeError, match="current_axis"):
+            _ = FFig.__new__(FFig).current_axis

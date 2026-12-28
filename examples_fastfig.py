@@ -116,7 +116,7 @@ fig.pcolor(e_gauss)
 fig.set_title("Profile")
 fig.set_ylabel("Y-Axis")
 fig.show()
-# fig.save("fastfig_thumbnail.png")
+# fig.save("fastfig_thumbnail.png")  # noqa: ERA001
 
 # %% DataFrame example
 # Create sample DataFrame

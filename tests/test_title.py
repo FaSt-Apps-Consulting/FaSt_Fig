@@ -72,3 +72,36 @@ def test_title_with_subplots_preserved_across_axes(tmp_path: Path) -> None:
         assert test_file.is_file(), "PNG file not created!"
         assert fig.handle_fig._suptitle.get_text() == "Grid Title"  # noqa: SLF001
         assert fig.handle_axis[1].get_title() == "", "Axis titles must stay empty!"
+
+
+@pytest.mark.parametrize("ncols", [1, 2])
+def test_later_title_replaces_constructor_title(ncols: int) -> None:
+    """Saving must not restore a title that the caller replaced."""
+    with FFig(show=SHOW, title="Old", ncols=ncols) as fig:
+        if ncols == 1:
+            fig.set_title("New")
+        else:
+            fig.suptitle("New")
+        fig.save(None)
+        shown = fig.get_title() if ncols == 1 else fig.handle_fig._suptitle.get_text()  # noqa: SLF001
+        assert shown == "New"
+
+
+@pytest.mark.parametrize("operation", ["cla", "clear"])
+def test_clearing_restores_the_figure_title(operation: str) -> None:
+    """The configured title belongs to the figure, not to its plotted content."""
+    with FFig(show=SHOW, title="Figure") as fig:
+        getattr(fig, operation)()
+        assert fig.get_title() == "Figure"
+        fig.title = "Changed"
+        assert fig.get_title() == "Changed"
+        fig.title = None
+        assert fig.get_title() == ""
+
+
+def test_title_moves_to_the_figure_with_a_new_grid() -> None:
+    """Adding subplots turns the axis title into a figure title."""
+    with FFig(show=SHOW, title="Figure") as fig:
+        fig.subplot(1, 2)
+        assert fig.get_title() == ""
+        assert fig.handle_fig._suptitle.get_text() == "Figure"  # noqa: SLF001

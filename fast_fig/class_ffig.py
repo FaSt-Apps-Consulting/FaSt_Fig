@@ -20,12 +20,12 @@ Advanced usage:
 ```python
 with FFig("l", nrows=2, sharex=True) as fig:  # Large template, 2 rows sharing x-axis
     fig.plot([1, 2, 3], label="First")  # Plot in first axis/subplot
-    fig.title("First plot")
+    fig.set_title("First plot")
     fig.next_axis()  # Switch to second axis/subplot
     fig.plot([0, 1, 2], [0, 1, 4], label="Second")  # Plot with x,y data
     fig.legend()  # Add legend
     fig.grid()  # Add grid
-    fig.xlabel("X values")  # Label x-axis
+    fig.set_xlabel("X values")  # Label x-axis
     fig.save("plot.png", "pdf")  # Save as PNG and PDF
 ```
 
@@ -48,7 +48,7 @@ __email__ = "fast@fast-apps.de"
 import logging
 from contextlib import ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, Unpack, assert_never
+from typing import TYPE_CHECKING, Self, Unpack
 from weakref import WeakKeyDictionary, ref
 
 import matplotlib as mpl
@@ -57,6 +57,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ._colors import AXES_PLOT_METHODS, ColorManager
+from ._export import export_figure
 from ._grid import replace_grid
 from ._legends import LegendHandle, relabel
 from ._limits import set_limits
@@ -186,9 +187,9 @@ class FFig:
         ncols : int, optional
             Number of subplot columns, by default 1
         title : str | None, optional
-            Figure title applied by save() and show(): on the current axis
-            for single-axis figures, escalated to a figure-level suptitle
-            when the figure has more than one axis, by default None
+            Figure title, placed on the axis of single-axis figures and as a
+            figure-level suptitle otherwise, by default None. A later
+            set_title() or suptitle() call replaces it.
         **kwargs : float | str | bool | dict | None
             Additional keyword arguments:
             - isubplot : int
@@ -260,7 +261,7 @@ class FFig:
         self._color_manager = ColorManager(config.colors, config.color_seq, config.linestyle_seq)
 
         # Store global variables
-        self.title = title  # figure title applied on save/show
+        self._title = title
         self.figure_show = kwargs.get("show", True)  # show figure after saving
         self.handle_bar: BarContainer | None = None
         self.handle_plot: list[Line2D] | None = None
@@ -294,6 +295,11 @@ class FFig:
 
     def __getattr__(self: FFig, item: str):  # noqa: ANN204
         """Forward axes, then figure attributes; use native handles for static typing."""
+        # copy and pickle probe instances whose handles do not exist yet.
+        if not {"current_axis", "handle_fig"} <= vars(self).keys():
+            msg = f"{type(self).__name__!r} object has no attribute {item!r}"
+            raise AttributeError(msg)
+
         # Check attributes of current_axis
         if hasattr(self.current_axis, item):
             attribute = getattr(self.current_axis, item)
@@ -314,6 +320,17 @@ class FFig:
 
         msg = f"'{item}' cannot be processed as axis or figure property.'"
         raise AttributeError(msg)
+
+    @property
+    def title(self) -> str | None:
+        """Return the figure title, which is restored when the figure is cleared."""
+        return self._title
+
+    @title.setter
+    def title(self, title: str | None) -> None:
+        """Replace the displayed figure title; None removes it."""
+        self._title = title
+        self._apply_title(title or "")
 
     @property
     def colors(self) -> MutableMapping[str, npt.NDArray[np.float64]]:
@@ -471,6 +488,8 @@ class FFig:
         self.subplot_hspace = options.get("hspace")
         self.set_current_axis(index=options.get("isubplot", 0))
         self.handle_fig.sca(self.current_axis)
+        if self._title is not None:
+            self._apply_title(self._title)
 
     @with_style
     def bar_plot(self: FFig, *args: DataLike, **kwargs: DataLike) -> BarContainer:
@@ -643,7 +662,8 @@ class FFig:
             - y1, y2 : array-like
                 The y coordinates between which to fill
         color : DataLike | None, optional
-            Color for filling, by default None (uses last plot color)
+            Color for filling, by default None: the last plot color, or the
+            next cycle color on an empty subplot
         alpha : float, optional
             Transparency, by default 0.1
         linewidth : float, optional
@@ -665,7 +685,10 @@ class FFig:
 
         """
         if color is None:
-            color = self.last_color
+            try:
+                color = self.last_color
+            except ValueError:
+                color = self.get_next_color()
         return self._track_native_plot(self.current_axis.fill_between)(
             *args,
             color=color,
@@ -1122,23 +1145,12 @@ class FFig:
         self._color_manager.set_cycle(config.colors, config.color_seq, config.linestyle_seq)
 
     @with_style
-    def _apply_title(self: FFig) -> None:
-        """Apply the configured figure title, if any.
-
-        The title is placed on the current axis for single-axis figures and
-        escalated to a figure-level suptitle when the figure contains more
-        than one axis.
-
-        This is called automatically by save() and show() so that a title
-        passed to __init__ is included in the final rendering. No-op when
-        no title was provided.
-        """
-        if self.title is None:
-            return
-        if self.subplot_nrows * self.subplot_ncols > 1:
-            self.handle_fig.suptitle(self.title)
+    def _apply_title(self, title: str) -> None:
+        """Title the only axis, or the whole figure when it has several subplots."""
+        if len(self._grid_axes) > 1:
+            self.handle_fig.suptitle(title)
         else:
-            self.set_title(self.title)
+            self._grid_axes[0].set_title(title)
 
     @with_style
     def set_parameters(self: FFig) -> None:
@@ -1211,8 +1223,6 @@ class FFig:
         """Show figure in interactive console.
 
         Displays the figure in the current backend's interactive window.
-        If a title was passed to __init__, it is applied: as a suptitle for
-        multi-axis figures, otherwise as the current axis title.
         Automatically calls set_parameters() before showing.
 
         Parameters
@@ -1236,7 +1246,6 @@ class FFig:
         >>> fig.show(block=True)  # Block until window closed
 
         """
-        self._apply_title()
         self.set_parameters()
         plt.show(block=block)
 
@@ -1253,7 +1262,8 @@ class FFig:
         Parameters
         ----------
         filename : str | Path | None
-            Base filename to save to. If no extension, defaults to .png.
+            Base filename to save to. Without a supported extension, the whole
+            name is kept and .png is appended ("run_0.5" gives "run_0.5.png").
             None refreshes this figure without writing files.
         *args : int | str
             Can include:
@@ -1277,9 +1287,6 @@ class FFig:
 
         Notes
         -----
-        If a title was passed to __init__, it is applied before saving or
-        showing: as a suptitle for multi-axis figures, otherwise as the
-        current axis title.
         The owned figure is drawn without changing pyplot's active figure.
 
         Exports stop at the first failure and propagate the original exception.
@@ -1304,37 +1311,13 @@ class FFig:
             msg = f"show must be a boolean or None, got {show!r}"
             raise TypeError(msg)
         display = self.figure_show if show is None else show
-        kwargs.setdefault("dpi", 300)  # Default to 300 dpi
-        saved_files: list[Path] = []
 
-        self._apply_title()
         self.set_parameters()
-
+        saved_files: list[Path] = []
         if filename:
-            filepath = Path(filename)
-            formats = []
-
-            if filepath.suffix == "":
-                msg = f"FFig: Filepath {filepath} has no suffix, defaulting to .png!"
-                self.logger.warning(msg)
-                formats.append(".png")
-            else:
-                formats.append(filepath.suffix)
-
-            for iarg in args:
-                match iarg:
-                    case int():
-                        kwargs["dpi"] = iarg
-                    case str():
-                        formats.append(iarg if iarg.startswith(".") else "." + iarg)
-                    case unreachable:
-                        assert_never(unreachable)
-
-            for iformat in dict.fromkeys(formats):
-                ifilepath = filepath.with_suffix(iformat)
-                ifilepath.parent.mkdir(parents=True, exist_ok=True)
-                self.handle_fig.savefig(ifilepath, transparent=transparent, **kwargs)
-                saved_files.append(ifilepath)
+            saved_files = export_figure(
+                self.handle_fig, filename, args, transparent=transparent, savefig_options=kwargs
+            )
 
         self.handle_fig.canvas.draw()
         if display:
@@ -1373,6 +1356,8 @@ class FFig:
         axis.cla()
         self._reset_plot_handles(axis)
         self._color_manager.reset_axis(axis)
+        if self._title is not None and self._grid_axes == (axis,):
+            self._apply_title(self._title)
 
     def clf(self, *args: bool, **kwargs: bool) -> None:
         """Rebuild the figure; forward native ``keep_observers=False`` arguments."""

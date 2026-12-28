@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Fix: Copying an `FFig` no longer ends in a `RecursionError`.
+- Fix: `save("run_0.5")` writes `run_0.5.png`; an unsupported ending is part of the name instead of a file format. A boolean passed as positional DPI raises `TypeError`.
+- Fix: `set_title()` and `suptitle()` replace a title given to `FFig(title=...)` instead of being overwritten by `save()` and `show()`. `fig.title` can be reassigned.
+- `fill_between()` uses the next cycle color on an empty subplot instead of raising an error.
 - Organize presets in `fig_presets.py`, validated values in `_preset_model.py`, and shared palette/cycle rules in `_palette.py`. Preserve `fast_fig.presets` imports and expose the read-only `FigTemplate` type through the public API.
 - Breaking: Replace raw mappings, paths, ambient preset discovery, mutable `DEFAULT_PRESETS`, and the `define_presets()`, `fill_preset()`, and `load_config()` helpers with explicit `FigPresets(...)`, `FigPresets.from_json()` / `.from_yaml()`, and read-only `fig.presets.templates`, `.colors`, `.color_seq`, and `.linestyle_seq`. `FFig(..., presets=...)` accepts only `FigPresets` or `None`; constructor style overrides take precedence over preset values.
 - Breaking: Unknown template names and unsupported or invalid preset fields, color references, limits, and cycles raise errors instead of selecting defaults, being ignored, warned about, or logged. `clear()`, `clf()`, and `close()` return `None` on success; use `fig.handle_plot` or `fig.handle_axis` for container operations rather than forwarded list/array methods.
