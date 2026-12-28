@@ -1,39 +1,21 @@
 # Copyright (c) 2023 Fabian Stutzki
 """FFig simplifies handling of matplotlib figures.
 
-Key features:
-- Predefined templates for consistent styling
-- Figure instantiation in a class object
-- Simplified plotting methods with smart defaults
-- Automatic handling of DataFrames
-- Context manager support for clean resource management
-
-Basic usage:
 ```python
 from fast_fig import FFig
-fig = FFig()  # Create figure with default medium template
-fig.plot([1, 2, 3])  # Simple plotting
-fig.show()  # Display figure
-```
 
-Advanced usage:
-```python
 with FFig("l", nrows=2, sharex=True) as fig:  # Large template, 2 rows sharing x-axis
     fig.plot([1, 2, 3], label="First")  # Plot in first axis/subplot
     fig.set_title("First plot")
     fig.next_axis()  # Switch to second axis/subplot
     fig.plot([0, 1, 2], [0, 1, 4], label="Second")  # Plot with x,y data
-    fig.legend()  # Add legend
-    fig.grid()  # Add grid
-    fig.set_xlabel("X values")  # Label x-axis
+    fig.legend()
+    fig.grid()
+    fig.set_xlabel("X values")
     fig.save("plot.png", "pdf")  # Save as PNG and PDF
 ```
 
-The following attributes provide direct access to matplotlib functionality:
-- fig.ax: Axes used by plotting calls
-- fig.axes: All subplots in row-wise order
-- fig.lines: Lines of the latest line plot on fig.ax
-- fig.figure: Figure instance
+Methods not defined here are forwarded to the current axes, then to the figure.
 
 @author: fstutzki
 """
@@ -98,32 +80,25 @@ type _SurfaceOption = DataLike | Colormap | Normalize | None
 
 # %%
 class FFig:
-    """FFig simplifies handling of matplotlib figures.
+    """A Matplotlib figure with templates, a subplot grid, and smart defaults.
 
-    Use as
-    from fast_fig import FFig
-    fig = FFig('m')
-    fig.plot([0,1,2,3,4],[0,1,1,2,3])
-    fig.save('test.png')
+    Native objects remain accessible:
 
-    Can also be used as a context manager:
-    with FFig() as fig:
-        fig.plot(data)
-        fig.save('plot.png')
-    # Figure automatically closed
+    - fig.ax: Axes used by plotting calls
+    - fig.axes: All subplots in row-wise order
+    - fig.lines: Lines of the latest line plot on fig.ax
+    - fig.figure: Figure instance
 
-    @author: fstutzki
+    Example:
+    -------
+    >>> with FFig("m") as fig:
+    ...     fig.plot([0, 1, 2, 3, 4], [0, 1, 1, 2, 3])
+    ...     fig.save("test.png")
+
     """
 
     def __enter__(self) -> Self:
-        """Enter the context manager.
-
-        Returns
-        -------
-        FFig
-            The figure instance
-
-        """
+        """Return the figure for use in a with block."""
         return self
 
     def __exit__(
@@ -132,18 +107,7 @@ class FFig:
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
     ) -> None:
-        """Exit the context manager and close the figure.
-
-        Parameters
-        ----------
-        exc_type : type[BaseException] | None
-            The type of the exception that was raised
-        exc_val : BaseException | None
-            The instance of the exception that was raised
-        exc_tb : TracebackType | None
-            The traceback of the exception that was raised
-
-        """
+        """Close the figure; exceptions from the with block propagate."""
         self.close()
 
     def __repr__(self: FFig) -> str:
@@ -168,60 +132,34 @@ class FFig:
         title: str | None = None,
         **kwargs: Unpack[FigureOptions],
     ) -> None:
-        """Initialize a new FFig instance.
+        """Create a figure with a grid of subplots.
 
         Parameters
         ----------
         template : str, optional
-            Template name defining figure style, by default "m".
-            Available templates: "m" (medium), "s" (small), "l" (large),
-            "ol" (one-line), "oe" (one-equation), "square"
-        nrows : int, optional
-            Number of subplot rows, by default 1
-        ncols : int, optional
-            Number of subplot columns, by default 1
+            Style and size: "m" (default), "s", "l", "ol" (one-line), "oe"
+            (one-equation), "square", or a name defined in presets.
+        nrows, ncols : int, optional
+            Number of subplot rows and columns, by default 1.
         title : str | None, optional
-            Figure title, placed on the axis of single-axis figures and as a
-            figure-level suptitle otherwise, by default None. A later
+            Title of a single axis, or suptitle of several. A later
             set_title() or suptitle() call replaces it.
-        **kwargs : float | str | bool | dict | None
-            Additional keyword arguments:
-            - isubplot : int
-                Initial subplot index, by default 0
-            - sharex : bool
-                Share x-axis between subplots, by default False
-            - sharey : bool
-                Share y-axis between subplots, by default False
-            - show : bool
-                Display the figure when saving, by default True.
-            - block : bool
-                Wait in save() and show() until all windows are closed, by
-                default False. Has no effect together with show=False.
-            - wspace : float | None
-                Vertical space between subplots, by default None
-            - hspace : float | None
-                Horizontal space between subplots, by default None
-            - presets : FigPresets | None
-                Immutable source configuration, by default the built-in presets.
-                Load files explicitly with FigPresets.from_json or .from_yaml.
-                Explicit style and size arguments override this configuration.
-            - colormap : str | None
-                Default colormap for color-mapped plots (from preset)
-            - width : float
-                Figure width in cm (from template or preset)
-            - height : float
-                Figure height in cm (from template or preset)
-            - fontfamily : str | Sequence[str]
-                Font family name or names (from template or preset)
-            - fontsize : float
-                Font size in points (from template or preset)
-            - linewidth : float
-                Line width in points (from template or preset)
+        **kwargs
+            - show : Display the figure in save(), by default True.
+            - block : Wait in save() and show() until all windows are closed,
+              by default False. Has no effect together with show=False.
+            - isubplot : Index of the initially selected subplot, by default 0.
+            - sharex, sharey, wspace, hspace : See subplot().
+            - presets : FigPresets configuration, by default the built-in one.
+            - width, height : Figure size in cm.
+            - fontfamily, fontsize, linewidth : Text and line defaults.
+            - colormap : Name of the default colormap.
 
-        Example
-        -------
-        >>> fig = FFig()  # Default medium template
-        >>> fig = FFig("l", nrows=2, sharex=True)  # Large template, 2 rows sharing x-axis
+            Size, style, and colormap arguments override the presets.
+
+        Examples
+        --------
+        >>> fig = FFig("l", nrows=2, sharex=True)
         >>> fig = FFig("s", presets=FigPresets.from_json("my_presets.json"))
 
         """
@@ -450,44 +388,26 @@ class FFig:
         """Create a new subplot grid and select one of its subplots.
 
         This clears existing plots. Use set_current_axis() or next_axis() to
-        select a subplot of the current grid.
+        select a subplot of the current grid. Invalid requests leave the current
+        grid and its plots intact.
 
         Parameters
         ----------
         *args : int
-            Positional arguments can be:
-            - Two ints: (nrows, ncols) for new grid
-            - Three ints: (nrows, ncols, index) for new grid with selection
-        nrows : int | None, optional
-            Number of rows in subplot grid, by default None
-        ncols : int | None, optional
-            Number of columns in subplot grid, by default None
+            Either (nrows, ncols) or (nrows, ncols, index).
+        nrows, ncols : int | None, optional
+            Grid dimensions; an omitted one defaults to 1.
         index : int | None, optional
-            Index of subplot to select (0-based), by default None
-        wspace : float | None, optional
-            Horizontal space between subplots, by default None
-        hspace : float | None, optional
-            Vertical space between subplots, by default None
-        sharex : bool | str, optional
-            Share x-axis between subplots, by default False
-            Can be bool or {'none', 'all', 'row', 'col'}
-        sharey : bool | str, optional
-            Share y-axis between subplots, by default False
-            Can be bool or {'none', 'all', 'row', 'col'}
+            Zero-based, row-wise index of the subplot to select, by default 0.
+        wspace, hspace : float | None, optional
+            Horizontal and vertical space between subplots.
+        sharex, sharey : bool | {'none', 'all', 'row', 'col'}, optional
+            Share axes between all subplots, or within rows or columns.
 
         Examples
         --------
-        >>> fig.subplot(2, 2)  # Create 2x2 grid
         >>> fig.subplot(2, 2, 1)  # Create 2x2 grid and select index 1
-        >>> fig.subplot(nrows=2, ncols=2, sharex=True)  # 2x2 grid sharing x-axis
-
-        Notes
-        -----
-        - Subplot indices are 0-based and ordered row-wise
-        - A new grid clears the existing figure only after the new axes are prepared.
-          Invalid requests and failures preparing the axes leave the current grid intact.
-        - When sharing axes, 'all' shares between all subplots,
-          'row' shares within rows, 'col' shares within columns
+        >>> fig.subplot(nrows=2, sharex=True)
 
         """
         if len(args) == 2:  # noqa: PLR2004
@@ -573,26 +493,7 @@ class FFig:
         *args: LineInput,
         **kwargs: LineOption,
     ) -> list[Line2D]:
-        """Create a plot with logarithmic x-axis scaling.
-
-        Parameters
-        ----------
-        *args
-            Accepts the same input conveniences as ``plot()``.
-        **kwargs
-            Native Matplotlib options, including ``base``, ``subs``,
-            ``nonpositive``, and named-data lookup via ``data=``.
-
-        Returns
-        -------
-        list[Line2D]
-            List of line objects representing the plotted data
-
-        Example
-        -------
-        >>> fig.semilogx([1, 10, 100], [1, 2, 3])
-
-        """
+        """Create a line plot with a logarithmic x-axis; accepts the same input as plot()."""
         return self._plot_lines(self.ax.semilogx, normalize_plot_input(args, kwargs))
 
     @with_style
@@ -601,26 +502,7 @@ class FFig:
         *args: LineInput,
         **kwargs: LineOption,
     ) -> list[Line2D]:
-        """Create a plot with logarithmic y-axis scaling.
-
-        Parameters
-        ----------
-        *args
-            Accepts the same input conveniences as ``plot()``.
-        **kwargs
-            Native Matplotlib options, including ``base``, ``subs``,
-            ``nonpositive``, and named-data lookup via ``data=``.
-
-        Returns
-        -------
-        list[Line2D]
-            List of line objects representing the plotted data
-
-        Example
-        -------
-        >>> fig.semilogy([1, 2, 3], [1, 10, 100])
-
-        """
+        """Create a line plot with a logarithmic y-axis; accepts the same input as plot()."""
         return self._plot_lines(self.ax.semilogy, normalize_plot_input(args, kwargs))
 
     @with_style
@@ -666,37 +548,15 @@ class FFig:
         linewidth: float = 0,
         **kwargs: DataLike,
     ) -> PolyCollection:
-        """Fill the area between two curves.
+        """Fill the area between two curves with a translucent color.
 
-        Parameters
-        ----------
-        *args : DataLike
-            Arguments passed to matplotlib's fill_between. Common usage:
-            - x : array-like
-                The x coordinates
-            - y1, y2 : array-like
-                The y coordinates between which to fill
-        color : DataLike | None, optional
-            Color for filling, by default None: the last plot color, or the
-            next cycle color on an empty subplot
-        alpha : float, optional
-            Transparency, by default 0.1
-        linewidth : float, optional
-            Width of the boundary line, by default 0
-        **kwargs : DataLike
-            Additional keyword arguments passed to fill_between
+        The default color is the last plot color, or the next cycle color on an
+        empty subplot. Other arguments follow ``Axes.fill_between``.
 
-        Returns
+        Example:
         -------
-        mpl.collections.PolyCollection
-            The filled area
-
-        Example
-        -------
-        >>> x = np.linspace(0, 2, 100)
-        >>> y1 = np.sin(2*np.pi*x)
-        >>> y2 = np.sin(2*np.pi*x) + 0.2
-        >>> fig.fill_between(x, y1, y2, alpha=0.3)
+        >>> fig.plot(x, y)
+        >>> fig.fill_between(x, y - 0.1, y + 0.1)
 
         """
         if color is None:
@@ -713,15 +573,9 @@ class FFig:
         )
 
     def get_next_color(self) -> npt.ArrayLike:
-        """Return next color code used for plot.
+        """Return and consume the next color of the current axes' line cycle.
 
-        This advances only the current axis's native line cycle. It does not
-        consume the separate fill/scatter cycle or change last_color.
-
-        Returns
-        -------
-        numpy.typing.ArrayLike
-            Next color specification from Matplotlib's line cycle
+        This changes neither the separate fill/scatter cycle nor last_color.
 
         """
         return self._color_manager.get_next_color(self.ax)
@@ -734,34 +588,13 @@ class FFig:
     ) -> QuadMesh:
         """Create a pseudocolor plot of a 2D array.
 
-        Parameters
-        ----------
-        *args : DataLike
-            Arguments passed to matplotlib's pcolormesh. Common usage:
-            - C : array-like
-                2D array of color values
-            - X, Y : array-like, optional
-                Coordinates of the quadrilateral corners
-        **kwargs : DataLike
-            Keyword arguments passed to matplotlib's pcolormesh. Common ones:
-            - cmap : str or Colormap, optional
-                Colormap to use instead of the figure's default
-            - vmin, vmax : float, optional
-                Minimum and maximum values for colormap scaling
-            - shading : {'flat', 'nearest', 'gouraud'}, optional
-                How to shade the colormap
+        Uses the faster ``Axes.pcolormesh`` and accepts its arguments. The
+        default colormap comes from the figure's configuration.
 
-        Returns
+        Example:
         -------
-        mpl.collections.QuadMesh
-            The pseudocolor plot
-
-        Example
-        -------
-        >>> x, y = np.meshgrid(np.linspace(-2, 2, 100), np.linspace(-2, 2, 100))
-        >>> z = np.exp(-(x**2 + y**2))
         >>> fig.pcolor(z)
-        >>> fig.colorbar()  # Add a colorbar
+        >>> fig.colorbar(label="Values")
 
         """
         return self._track_native_plot(self.ax.pcolormesh)(*args, **kwargs)
@@ -776,35 +609,8 @@ class FFig:
     ) -> QuadMesh:
         """Create a pseudocolor plot with logarithmic color scaling.
 
-        Parameters
-        ----------
-        *args : DataLike
-            Arguments passed to matplotlib's pcolormesh. Common usage:
-            - C : array-like
-                2D array of color values (must be positive for log scale)
-            - X, Y : array-like, optional
-                Coordinates of the quadrilateral corners
-        vmin : float | None, optional
-            Minimum value for logarithmic scaling, by default None.
-            If None, uses the minimum of the data
-        vmax : float | None, optional
-            Maximum value for logarithmic scaling, by default None.
-            If None, uses the maximum of the data
-        **kwargs : DataLike
-            Additional keyword arguments passed to matplotlib's pcolormesh.
-            Same as pcolor() with the addition of logarithmic normalization
-
-        Returns
-        -------
-        mpl.collections.QuadMesh
-            The pseudocolor plot with logarithmic color scaling
-
-        Example
-        -------
-        >>> x, y = np.meshgrid(np.linspace(-2, 2, 100), np.linspace(-2, 2, 100))
-        >>> z = np.exp(-(x**2 + y**2)) + 1  # Add 1 to ensure positive values
-        >>> fig.pcolor_log(z, vmin=0.1, vmax=2)
-        >>> fig.colorbar()
+        Arguments follow pcolor(); vmin and vmax default to the data range. Any
+        ``norm`` is replaced by the logarithmic one.
 
         """
         kwargs.pop("norm", None)
@@ -817,36 +623,7 @@ class FFig:
         *args: DataLike,
         **kwargs: _SurfaceOption,
     ) -> QuadMesh:
-        """Create a square pseudocolor plot with hidden axes.
-
-        Similar to pcolor() but creates a plot with:
-        - Equal aspect ratio (square)
-        - Hidden axes and ticks
-
-        Parameters
-        ----------
-        *args : DataLike
-            Arguments passed to matplotlib's pcolormesh. Common usage:
-            - C : array-like
-                2D array of color values
-            - X, Y : array-like, optional
-                Coordinates of the quadrilateral corners
-        **kwargs : DataLike
-            Additional keyword arguments passed to matplotlib's pcolormesh.
-            Same as pcolor() but with hidden axes
-
-        Returns
-        -------
-        mpl.collections.QuadMesh
-            The square pseudocolor plot
-
-        Example
-        -------
-        >>> data = np.random.rand(10, 10)  # Create 10x10 random matrix
-        >>> fig.pcolor_square(data)  # Plot as square with hidden axes
-        >>> fig.colorbar()  # Optionally add a colorbar
-
-        """
+        """Create a pseudocolor plot with equal aspect ratio and hidden axes; see pcolor()."""
         surface = self._track_native_plot(self.ax.pcolormesh)(*args, **kwargs)
         self.ax.axis("off")
         self.ax.set_aspect("equal")
@@ -863,39 +640,23 @@ class FFig:
         use_gridspec: bool = True,
         **kwargs: float | str | bool,
     ) -> Colorbar:
-        """Add a colorbar to the current plot.
+        """Add a colorbar for the latest color-mapped plot on the current axes.
 
         Parameters
         ----------
         cax : Axes | None, optional
             Axes for the colorbar, otherwise created beside the current subplot.
         mappable : ScalarMappable | None, optional
-            Attached colorbar source on the current subplot. Defaults to the last
-            still-attached mappable returned by an FFig plotting method on that subplot.
+            Explicit source, which must be attached to the current axes.
         use_gridspec : bool, optional
             Place an automatically created colorbar using the subplot's gridspec.
         **kwargs : float | str | bool
-            Keyword arguments passed to colorbar. Common ones:
-            - label : str
-                Label for the colorbar
-            - orientation : {'vertical', 'horizontal'}
-                Colorbar orientation
-
-        Returns
-        -------
-        mpl.colorbar.Colorbar
-            The colorbar object
+            Forwarded to ``Figure.colorbar``, e.g. ``label`` or ``orientation``.
 
         Raises
         ------
         ValueError
-            If there is no live mappable on the current subplot, or the explicit one
-            is not attached to it.
-
-        Example
-        -------
-        >>> fig.pcolor(data)
-        >>> fig.colorbar(label='Values')
+            If there is no attached source on the current axes.
 
         """
         axis = self.ax
@@ -924,23 +685,11 @@ class FFig:
         alpha: float = 0.2,
         **kwargs: int | str | bool,
     ) -> None:
-        """Add a grid to the current plot.
+        """Add a translucent grid; other arguments follow ``Axes.grid``.
 
-        Parameters
-        ----------
-        visible, which, axis
-            Native grid visibility, tick selection, and axis selection.
-        color : str, optional
-            Grid line color, by default "grey"
-        alpha : float, optional
-            Grid line transparency, by default 0.2
-        **kwargs : int | str | bool
-            Additional line properties, such as ``linestyle``.
-
-        Example
+        Example:
         -------
-        >>> fig.plot(data)
-        >>> fig.grid(alpha=0.3, linestyle='--')
+        >>> fig.grid(alpha=0.3, linestyle="--")
 
         """
         self.ax.grid(visible, which, axis, color=color, alpha=alpha, **kwargs)
@@ -973,18 +722,18 @@ class FFig:
         labels: str | Sequence[str] | None = None,
         **kwargs: float | str | bool | Sequence[LegendHandle] | Sequence[str],
     ) -> None:
-        """Insert legend based on labels given in plot(x,y,label='Test1') etc.
+        """Show a legend of the labeled datasets, or remove it if there are none.
 
         Parameters
         ----------
         *args : sequence
-            Native explicit handles/labels or positional labels.
+            Explicit handles or labels with Matplotlib's native semantics.
         labels : str | Sequence[str] | None, optional
-            Rename supported datasets in native legend order, including unlabeled
-            datasets. A string is one label; the count must match exactly.
-            With explicit handles, labels use Matplotlib's native semantics.
+            Rename all supported datasets in native legend order, including
+            unlabeled ones. The count must match exactly. Together with explicit
+            handles, labels only affect the displayed legend.
         **kwargs
-            Keyword arguments passed to matplotlib's legend
+            Forwarded to ``Axes.legend``.
 
         """
         if args or "handles" in kwargs:
@@ -1000,41 +749,18 @@ class FFig:
             legend.remove()
 
     def legend_entries(self) -> tuple[list[LegendHandle], list[str]]:
-        """Return handle and labels of legend.
-
-        Returns
-        -------
-        tuple[list[Artist | Container], list[str]]
-            Tuple containing:
-            - Native artist/container handles, one per legend entry
-            - List of strings representing labels
-
-        """
+        """Return the native handles and labels of the current axes' legend entries."""
         handles, labels = self.ax.get_legend_handles_labels()
         # The native list includes containers despite Matplotlib's Artist-only stub.
         return list(handles), labels
 
     def legend_count(self) -> int:
-        """Return number of legend entries.
-
-        Returns
-        -------
-        int
-            Number of entries in the legend
-
-        """
+        """Return the number of legend entries on the current axes."""
         handles, _ = self.legend_entries()
         return len(handles)
 
     def get_all_labels(self) -> list[str]:
-        """Get legend-eligible dataset labels in subplot order.
-
-        Returns
-        -------
-        list[str]
-            List of all labels
-
-        """
+        """Return the legend labels of all subplots in subplot order."""
         return [label for axis in self._grid.axes for label in axis.get_legend_handles_labels()[1]]
 
     def set_cycle(
@@ -1079,19 +805,9 @@ class FFig:
 
     @with_style
     def set_parameters(self: FFig) -> None:
-        """Set figure parameters for optimal layout.
+        """Apply a tight layout, then any configured subplot spacing.
 
-        This function is called automatically by save() and show().
-        It performs the following:
-        - Applies tight_layout() to optimize spacing
-        - Adjusts subplot spacing if specified during creation
-
-        Notes
-        -----
-        TypeError and ValueError from tight_layout are logged and ignored.
-        Subplot spacing is only adjusted if:
-        - hspace was specified and there are multiple rows
-        - wspace was specified and there are multiple columns
+        Called by save() and show(). Layout failures are logged and ignored.
 
         """
         try:
@@ -1110,27 +826,18 @@ class FFig:
         zorder: float = 1.0,
         **kwargs: Unpack[WatermarkOptions],
     ) -> None:
-        """Include watermark image to plot.
+        """Place a watermark image on the figure.
 
         Parameters
         ----------
         img : str | Path
-            Path to image file
-        xpos : int
-            X offset of watermark in pixels
-        ypos : int
-            Y offset of watermark in pixels
-        alpha : float
-            Transparency of watermark
-        zorder : float
-            Z-order of watermark
-        **kwargs : float | str | bool
-            Additional keyword arguments passed to figimage
-
-        Raises
-        ------
-        FileNotFoundError
-            If image file does not exist
+            Path to the image file; a missing file raises FileNotFoundError.
+        xpos, ypos : int
+            Offset in pixels.
+        alpha, zorder : float
+            Transparency and drawing order.
+        **kwargs
+            Forwarded to ``Figure.figimage``.
 
         """
         img_path = Path(img)
@@ -1183,57 +890,37 @@ class FFig:
         block: bool | None = None,
         **kwargs: float | str | bool,
     ) -> list[Path]:
-        """Save figure as image (png, pdf...).
+        """Save the figure to one or more formats and display it.
 
         Parameters
         ----------
         filename : str | Path | None
-            Base filename to save to. Without a supported extension, the whole
-            name is kept and .png is appended ("run_0.5" gives "run_0.5.png").
-            None refreshes this figure without writing files.
+            File to write; missing directories are created. Without a supported
+            extension, the whole name is kept and .png is appended ("run_0.5"
+            gives "run_0.5.png"). None refreshes the figure without writing.
         *args : int | str
-            Can include:
-            - Integer for DPI value
-            - Strings for additional formats (e.g., 'pdf', '.pdf')
+            Additional formats ("pdf" or ".pdf") and a DPI value (default 300).
         transparent : bool | None, optional
-            Whether to save with transparent background, using Matplotlib's
-            configured default when None.
+            Transparent background; None uses Matplotlib's default.
         show : bool | None, optional
-            Whether to display after exporting and drawing, including when
-            filename is None. None inherits the figure's default (True unless
-            set to False at construction). This override applies only to this call.
+            Whether to display afterwards. None inherits the figure's default.
         block : bool | None, optional
             Whether displaying waits until all open windows are closed. None
-            inherits the figure's default (False unless set at construction).
+            inherits the figure's default.
         **kwargs : float | str | bool
-            Additional arguments passed to savefig. Common ones:
-            - dpi : int, default=300
-                The resolution in dots per inch
-            - bbox_inches : str
-                How to trim the figure
-            - transparent : bool
-                Whether to save with transparent background
-
-        Notes
-        -----
-        The owned figure is drawn without changing pyplot's active figure.
-
-        Exports stop at the first failure and propagate the original exception.
-        Files written before a failure remain; no partial path list is returned.
+            Forwarded to ``Figure.savefig``, e.g. ``bbox_inches="tight"``.
 
         Returns
         -------
         list[Path]
-            Paths in filename-format-first order, followed by additional formats
-            in request order. Duplicate formats are written once.
+            Written files: the filename's own format first, then the others in
+            order without duplicates. The first failure is raised; files written
+            before it remain.
 
         Examples
         --------
-        >>> fig.save('plot.png', 600)  # Save as PNG with 600 dpi
-        >>> fig.save('plot.png', 'pdf')  # Save as both PNG and PDF
-        >>> fig.save('plot', '.png', '.pdf', '.svg')  # Save in multiple formats
-        >>> fig.save('plot.png', show=False)  # Export without displaying
-        >>> paths = fig.save('plot.png')  # Get saved paths
+        >>> fig.save("plot.png", 600, "pdf")  # PNG and PDF with 600 dpi
+        >>> fig.save("plot.png", show=False)  # Export without displaying
 
         """
         if show is not None and not isinstance(show, bool):
@@ -1270,24 +957,10 @@ class FFig:
         self.clear(*args, **kwargs)
 
     def clear(self: FFig, *args: bool, **kwargs: bool) -> None:
-        """Clear figure content to reuse the figure.
+        """Remove all content and recreate the configured subplot grid.
 
-        Clears all plots, colorbars, and stored artist handles, then recreates
-        the configured subplot grid with its selection, sharing, spacing,
-        styles, and cycles intact. Failures propagate to the caller.
-
-        Parameters
-        ----------
-        *args : bool
-            Positional keep_observers flag passed to matplotlib's clf().
-        **kwargs : bool
-            Keyword keep_observers flag passed to matplotlib's clf().
-
-        Example
-        -------
-        >>> fig.plot(data1)
-        >>> fig.clear()  # Clear for reuse
-        >>> fig.plot(data2)  # Plot new data
+        Selection, sharing, spacing, styles, cycles, and the figure title are
+        kept. Arguments are forwarded to ``Figure.clf`` (keep_observers).
 
         """
         with self._replacing_grid():
@@ -1297,18 +970,10 @@ class FFig:
             )
 
     def close(self: FFig) -> None:
-        """Close the figure window and deregister it from pyplot.
+        """Close the window and deregister the figure from pyplot.
 
-        Closing an already deregistered figure has no effect. The Python
-        figure remains usable for plotting, clearing, and exporting without
-        reopening its window. Context manager exit calls this method.
-        Failures propagate to the caller.
-
-        Example:
-        -------
-        >>> fig.plot(data)
-        >>> fig.save('plot.png')
-        >>> fig.close()  # Clean up when done
+        The object remains usable for plotting and exporting. Closing twice has
+        no effect. Leaving a with block calls this method.
 
         """
         plt.close(self.figure)

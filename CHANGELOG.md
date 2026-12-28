@@ -1,6 +1,6 @@
 # Changelog of FaSt_Fig
 
-## [Unreleased]
+## [0.9.0] - 2026-12-28
 
 - Breaking: Rename `handle_fig`, `handle_axis`, `current_axis`, and `handle_plot` to `figure`, `axes`, `ax`, and `lines`, and `subplot_nrows`, `subplot_ncols`, and `subplot_index` to `nrows`, `ncols`, and `index`. `axes` is always a flat, row-wise tuple. Old names raise an error naming the replacement.
 - Breaking: Remove `handle_bar`, `handle_surface`, `linewidth`, `logger`, and `bar_plot()`; use returned artists and `bar()`. `contour()` and `scatter()` are forwarded to Matplotlib with unchanged behavior.

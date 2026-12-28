@@ -21,8 +21,16 @@ extensions), single import package `fast_fig/`.
   row-wise indexing and preserves the grid and existing artists. Index 3 selects
   the bottom-left subplot in a two-row, three-column grid. Indices wrap around;
   -1 selects the last subplot. Omitting the index advances, like `next_axis()`.
-  `subplot(index)` remains a selection shorthand; supplying grid dimensions to
-  `subplot()` creates a new grid and clears existing plots.
+  `subplot()` only creates grids, which clears existing plots; it never selects.
+- `axes` is a flat, row-wise tuple for every grid shape, so `axes[i]` matches
+  `set_current_axis(i)`. `ax`, `figure`, `lines`, `nrows`, `ncols`, and `index`
+  complete the state; only `ax` (e.g. a twin) and `title` are assignable.
+  Assigning any other public name raises `AttributeError`.
+- `save()` displays without blocking by default. `show`/`block` on `FFig` set the
+  defaults and per-call arguments override them; `show=False` also disables
+  default blocking.
+- `colormap` (preset entry or `FFig` argument, default `nipy_spectral`) applies to
+  every color-mapped plot.
 - `watermark()` takes integer pixel offsets `xpos` and `ypos`, both defaulting
   to 100, matching Matplotlib's `Figure.figimage` contract.
 
@@ -65,7 +73,7 @@ Both CI providers call `scripts/check.sh` with `lint`, `locked`, `minimum`, or
 Artifact validation calls `scripts/check-wheel.sh`, requires one wheel and one
 sdist, and never rebuilds them. Do not copy test commands into publishing jobs.
 
-## Release process (v0.8.x)
+## Release process
 
 Releases are published automatically from GitHub Actions using **Trusted
 Publishing (OIDC)** — no API tokens or secrets are used anywhere.
@@ -82,7 +90,7 @@ Publishing (OIDC)** — no API tokens or secrets are used anywhere.
 ### Steps
 
 1. **Develop on `dev`**, then prepare the release in `dev`:
-   - Bump `version` in `pyproject.toml` (e.g. `0.8.4`)
+   - Bump `version` in `pyproject.toml` (e.g. `0.9.0`)
    - Add entry to `CHANGELOG.md` (`## [x.y.z] - YYYY-MM-DD` + bullet list)
    - `uv lock` to update uv.lock (it records the project's own version)
 2. **Verify locally**:
@@ -95,7 +103,7 @@ Publishing (OIDC)** — no API tokens or secrets are used anywhere.
    `publish-to-testpypi` publish those exact artifacts to TestPyPI.
 4. **Tag the release — the PyPI trigger**:
    ```bash
-   git tag v0.8.4 && git push origin v0.8.4
+   git tag v0.9.0 && git push origin v0.9.0
    ```
    The tag **must** start with `v` (workflow trigger is `tags: ["v*"]`).
    Skipping the tag is why PyPI stays unpublished after a main push.

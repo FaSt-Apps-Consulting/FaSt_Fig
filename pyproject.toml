@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fast_fig"
-version = "0.8.4"
+version = "0.9.0"
 description = "FaSt_Fig is a wrapper for matplotlib with templates."
 authors = [
     {name = "Fabian Stutzki", email = "fast@fast-apps.de"}
@@ -52,10 +52,6 @@ ignore = [
 "tests/*" = [
     "S101",  # Ignore assert statements in tests
     "PLR2004",  # Ignore magic numbers in tests
-]
-"fast_fig/class_ffig.py" = [
-    "C901",  # set_xlim/set_ylim parameter validation; refactor candidate
-    "PLR0912",  # ditto
 ]
 
 [tool.ruff.lint.flake8-copyright]
