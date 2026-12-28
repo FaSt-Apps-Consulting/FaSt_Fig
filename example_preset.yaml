@@ -8,6 +8,7 @@ linestyle_seq:
 - --
 - ':'
 - -.
+colormap: nipy_spectral
 m:
   width: 15
   height: 10

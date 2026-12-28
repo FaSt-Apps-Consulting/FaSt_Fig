@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from fast_fig import FFig
 
 
@@ -68,3 +70,17 @@ def test_get_all_labels_flatten() -> None:
         assert "1,2" in labels
         assert "2,1" in labels
         assert "2,2" in labels
+
+
+def test_get_all_labels_includes_containers_and_excludes_decorations() -> None:
+    """Figure labels aggregate dataset legends in subplot order."""
+    with FFig(ncols=2, show=False) as fig:
+        fig.bar([1, 2], [3, 4], label="bars")
+        fig.text(0, 0, "annotation", label="decoration")
+        fig.next_axis()
+        fig.errorbar([1, 2], [2, 3], yerr=0.2, label="errors")
+        fig.scatter([1, 2], [2, 3], label="_hidden")
+
+        with pytest.warns(UserWarning, match="Legend does not support handles for Text"):
+            labels = fig.get_all_labels()
+        assert labels == ["bars", "errors"]

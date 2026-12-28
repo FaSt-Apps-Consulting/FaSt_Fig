@@ -6,68 +6,122 @@ from __future__ import annotations
 import logging
 import subprocess
 import sys
+from typing import TYPE_CHECKING
 
 import matplotlib.pyplot as plt
 import pytest
+from matplotlib.colors import to_rgba
 
-from fast_fig import FFig
+from fast_fig import FFig, FigPresets
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from matplotlib.figure import Figure
 
 SHOW = False
 
 
 def test_context_manager() -> None:
     """Test using FFig as a context manager."""
-    with FFig(show=SHOW) as fig:
+    with FFig() as fig:
         fig.plot([1, 2, 3])
-        assert len(fig.current_axis._children) == 1, "Plot should generate one line"  # noqa: SLF001
+        assert len(fig.ax._children) == 1, "Plot should generate one line"  # noqa: SLF001
 
     # After context exit, figure should be closed
-    assert plt.fignum_exists(fig.handle_fig.number) is False, (
+    assert plt.fignum_exists(fig.figure.number) is False, (
         "Figure should be closed after context exit"
     )
 
 
-def test_clear() -> None:
-    """Test clearing figure content."""
-    fig = FFig(show=SHOW)
+def test_context_manager_closes_without_suppressing_body_error() -> None:
+    """An exceptional context exit deregisters the figure and lets the error escape."""
+    error = RuntimeError("body failure")
+    fig = FFig()
+    number = fig.figure.number
+    assert plt.fignum_exists(number)
+
+    with pytest.raises(RuntimeError) as caught, fig:
+        raise error
+
+    assert caught.value is error
+    assert not plt.fignum_exists(number)
+
+
+@pytest.mark.parametrize(("nrows", "ncols", "index"), [(1, 1, 0), (2, 2, 3)])
+@pytest.mark.parametrize("clear_method", ["clear", "clf"])
+def test_clear(nrows: int, ncols: int, index: int, clear_method: str) -> None:
+    """Clearing restores attached axes and preserves the selected subplot."""
+    fig = FFig(nrows=nrows, ncols=ncols, sharex=True, sharey=True, show=SHOW)
+    fig.set_cycle({"red": "red"}, ["red"], ["--"])
+    fig.set_current_axis(index)
     fig.plot([1, 2, 3])
-    assert len(fig.current_axis._children) == 1, "Plot should generate one line"  # noqa: SLF001
+    assert len(fig.ax._children) == 1, "Plot should generate one line"  # noqa: SLF001
 
     # Test successful clear
-    success = fig.clear()
-    assert success is True, "Clear should return True on success"
-    assert len(fig.current_axis._children) == 0, "Clear should remove all plot elements"  # noqa: SLF001
+    assert getattr(fig, clear_method)(keep_observers=True) is None
+    assert len(fig.figure.axes) == nrows * ncols
+    assert fig.ax in fig.figure.axes
+    assert fig.index == index
+    assert len(fig.ax._children) == 0, "Clear should remove all plot elements"  # noqa: SLF001
 
     # Test reuse after clear
-    fig.plot([4, 5, 6])
-    assert len(fig.current_axis._children) == 1, "Should be able to plot after clear"  # noqa: SLF001
+    line = fig.plot([4, 5, 6])[0]
+    assert line.axes in fig.figure.axes
+    assert line.get_linestyle() == "--"
+    assert to_rgba(line.get_color()) == to_rgba("red")
+    if nrows * ncols > 1:
+        first_axis = fig.figure.axes[0]
+        assert first_axis.get_shared_x_axes().joined(first_axis, fig.ax)
+        assert first_axis.get_shared_y_axes().joined(first_axis, fig.ax)
+    assert len(fig.ax._children) == 1, "Should be able to plot after clear"  # noqa: SLF001
     fig.close()
 
 
-def test_close() -> None:
-    """Test closing figure."""
-    fig = FFig(show=SHOW)
-    fig.plot([1, 2, 3])
+def test_close_is_idempotent_and_allows_reuse_without_registration(tmp_path: Path) -> None:
+    """The closed figure remains usable without replacing its native figure or opening a window."""
+    with FFig() as other:
+        registered = plt.get_fignums()
+        with FFig() as fig:
+            native = fig.figure
+            assert native.number in plt.get_fignums()
+            assert fig.close() is None
+            assert fig.close() is None
+            assert plt.get_fignums() == registered
 
-    # Test successful close
-    success = fig.close()
-    assert success is True, "Close should return True on success"
-    assert plt.fignum_exists(fig.handle_fig.number) is False, "Figure should be closed"
+            (line,) = fig.plot([1, 2, 3])
+            assert line.axes is fig.ax
+            assert fig.clear() is None
+            (line,) = fig.plot([4, 5, 6])
+            assert tuple(native.axes[0].lines) == (line,)
+            path = tmp_path / "closed.png"
+            assert fig.save(path, show=False) == [path]
+            assert path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+            assert plt.get_fignums() == registered
+            assert plt.gcf() is other.figure
 
-    # Test double close
-    success = fig.close()
-    assert success is True, "Close should return True when figure already closed"
 
+@pytest.mark.parametrize("clear_method", ["clear", "clf"])
+@pytest.mark.parametrize("keep_observers", [False, True])
+def test_clear_controls_later_native_axes_notifications(
+    clear_method: str, *, keep_observers: bool
+) -> None:
+    """Require the native observer to fire on a subsequent change only when retained."""
+    with FFig(ncols=2, isubplot=1, show=SHOW) as fig:
+        native = fig.figure
+        events: list[int] = []
+        native.add_axobserver(lambda figure: events.append(len(figure.axes)))
+        old_title = native.suptitle("Old title")
 
-def test_clear_after_close() -> None:
-    """Test clearing after closing."""
-    fig = FFig(show=SHOW)
-    fig.plot([1, 2, 3])
-    fig.close()
+        getattr(fig, clear_method)(keep_observers=keep_observers)
 
-    # Try to clear after close
-    success = fig.clear()
-    assert success is True, "Clear should return True after figure is closed"
+        assert native.gca() is fig.ax
+        new_title = native.suptitle("New title")
+        assert new_title is not old_title
+        assert native.texts == [new_title]
+        events.clear()
+        native.sca(native.axes[0])
+        assert events == ([2] if keep_observers else [])
 
 
 def test_repr_str() -> None:
@@ -85,11 +139,11 @@ def test_repr_str() -> None:
 def test_getattr_delegation() -> None:
     """Test __getattr__ delegation to internal handles."""
     with FFig(show=SHOW) as fig:
-        # Should delegate to current_axis (Axes object)
+        # Should delegate to ax (Axes object)
         assert hasattr(fig, "get_title")
         assert callable(fig.get_title)
 
-        # Should delegate to handle_fig (Figure object)
+        # Should delegate to figure (Figure object)
         assert hasattr(fig, "get_size_inches")
 
         # Non-existent attribute should raise AttributeError
@@ -97,59 +151,124 @@ def test_getattr_delegation() -> None:
             _ = fig.non_existent_attribute
 
 
-def test_getattr_delegation_boost() -> None:
-    """Test __getattr__ delegation to various handles."""
+@pytest.mark.parametrize(
+    "method",
+    [
+        "get_title",
+        "get_xlabel",
+        "set_xlabel",
+        "get_xlim",
+        "get_ylim",
+        "set_xscale",
+        "set_yscale",
+        "set_prop_cycle",
+        "set_facecolor",
+        "tick_params",
+        "format_coord",
+    ],
+)
+def test_non_plot_delegation_preserves_bound_methods(method: str) -> None:
+    """Forward ordinary axes methods with their original binding and metadata."""
     with FFig(show=SHOW) as fig:
-        fig.plot([1, 2, 3])
-        # Delegate to handle_plot (list of lines)
-        assert fig.count(fig.handle_plot[0]) == 1  # list.count()
+        native = getattr(fig.ax, method)
+        forwarded = getattr(fig, method)
+        assert forwarded == native
+        assert forwarded.__self__ is fig.ax
+        assert forwarded.__func__ is native.__func__
 
-        # Delegate to handle_axis (numpy array of axes or single axis)
-        assert fig.get_xlim() is not None
+
+@pytest.mark.parametrize("method", ["set_title", "twinx"])
+def test_style_delegation_preserves_native_metadata(method: str) -> None:
+    """Scoped artist-creation calls expose the native method through their metadata."""
+    with FFig(show=SHOW) as fig:
+        native = getattr(fig.ax, method)
+        forwarded = getattr(fig, method)
+        assert forwarded.__wrapped__ == native
+        assert forwarded.__name__ == native.__name__
+        assert forwarded.__doc__ == native.__doc__
 
 
-def test_getattr_delegation_axis() -> None:
-    """Test __getattr__ delegation specifically to handle_axis."""
-    with FFig(nrows=2, show=SHOW) as fig:
-        if hasattr(fig.handle_axis, "reshape"):
-            assert fig.reshape((1, 2)) is not None
+@pytest.mark.parametrize(("method", "args"), [("get_title", ()), ("set_title", ("Title",))])
+def test_non_plot_calls_do_not_reset_custom_axis_cycles(method: str, args: tuple[str, ...]) -> None:
+    """Reading or formatting a custom axis does not install FFig's cycle."""
+    with FFig(show=SHOW) as fig:
+        axis = fig.ax.twinx()
+        axis.set_prop_cycle(color=["magenta"])
+        fig.ax = axis
+        getattr(fig, method)(*args)
+        line = axis.plot([1, 2])[0]
+        assert to_rgba(line.get_color()) == (1, 0, 1, 1)
+
+
+def test_delegated_setter_returns_the_original_artist() -> None:
+    """Forwarding a setter preserves its normal result and visible state."""
+    with FFig(show=SHOW) as fig:
+        title = fig.set_title("Title")
+        assert title is fig.ax.title
+        assert fig.get_title() == "Title"
 
 
 def test_error_handling_logging(caplog: pytest.LogCaptureFixture) -> None:
     """Test that exceptions in try-except blocks are logged."""
     with FFig(show=SHOW) as fig:
         # Mock tight_layout to fail
-        def fail_tight_layout() -> None:
+        def fail_tight_layout(**_kwargs: float | tuple[float, float, float, float] | None) -> None:
             msg = "Mock failure"
             raise ValueError(msg)
 
-        fig.handle_fig.tight_layout = fail_tight_layout
+        fig.figure.tight_layout = fail_tight_layout
 
         with caplog.at_level(logging.ERROR):
             fig.set_parameters()
             assert "set_parameters(): Tight layout cannot be set!" in caplog.text
 
 
-def test_clear_error_logging(caplog: pytest.LogCaptureFixture) -> None:
-    """Test clear method error logging."""
+@pytest.mark.parametrize("method", ["clear", "clf"])
+def test_clear_propagates_native_failure(method: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Surface the native error without publishing a new grid."""
+    error = AttributeError("native clear failed")
+
+    def fail_clf(*_args: bool, **_kwargs: bool) -> None:
+        raise error
+
     with FFig(show=SHOW) as fig:
+        (line,) = fig.plot([1, 2, 3])
+        monkeypatch.setattr(fig.figure, "clf", fail_clf)
 
-        def fail_clf(*_args: float | str | bool, **_kwargs: float | str | bool) -> None:
-            msg = "Mock failure"
-            raise AttributeError(msg)
+        with pytest.raises(AttributeError) as caught:
+            getattr(fig, method)()
 
-        fig.handle_fig.clf = fail_clf
+        assert caught.value is error
+        assert fig.figure.axes == [fig.ax]
+        assert tuple(fig.ax.lines) == (line,)
 
-        with caplog.at_level(logging.ERROR):
-            result = fig.clear()
-            assert result is False
-            assert "Error clearing figure" in caplog.text
+
+def test_close_propagates_native_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Surface close failures and let the caller retry."""
+    error = TypeError("native close failed")
+
+    def fail_close(_figure: Figure) -> None:
+        raise error
+
+    with FFig() as fig:
+        number = fig.figure.number
+        with monkeypatch.context() as patch:
+            patch.setattr(plt, "close", fail_close)
+            with pytest.raises(TypeError) as caught:
+                fig.close()
+
+            assert caught.value is error
+            assert plt.fignum_exists(number)
+
+        assert fig.close() is None
+        assert not plt.fignum_exists(number)
 
 
 def test_init_invalid_template() -> None:
-    """Test initializing with an invalid template name."""
-    with FFig(template="non_existent", show=SHOW) as fig:
-        assert fig.template == "m"
+    """Report available built-in and custom templates instead of silently falling back."""
+    config = FigPresets({"poster": {}})
+    with pytest.raises(ValueError, match=r"non_existent.*available.*m,.*poster"):
+        FFig(template="non_existent", presets=config, show=SHOW)
 
 
 def test_main_block() -> None:

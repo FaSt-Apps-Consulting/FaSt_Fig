@@ -13,6 +13,4 @@ steps:
       # Copy instead of hardlink: workspace is a mounted volume on Codeberg runners
       UV_LINK_MODE: copy
     commands:
-      - uv sync --locked
-      - uv run ruff check .
-      - uv run ruff format --check .
+      - bash scripts/check.sh lint

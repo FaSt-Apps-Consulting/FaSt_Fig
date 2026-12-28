@@ -15,31 +15,66 @@ extensions), single import package `fast_fig/`.
 - **Version single source**: `version` in `pyproject.toml` (no `__version__` in code)
 - **License**: MIT (`license = "MIT"` SPDX expression, PEP 639)
 
+## Public API notes
+
+- `set_current_axis(index)` selects an existing subplot using zero-based,
+  row-wise indexing and preserves the grid and existing artists. Index 3 selects
+  the bottom-left subplot in a two-row, three-column grid. Indices wrap around;
+  -1 selects the last subplot. Omitting the index advances, like `next_axis()`.
+  `subplot()` only creates grids, which clears existing plots; it never selects.
+- `axes` is a flat, row-wise tuple for every grid shape, so `axes[i]` matches
+  `set_current_axis(i)`. `ax`, `figure`, `lines`, `nrows`, `ncols`, and `index`
+  complete the state; only `ax` (e.g. a twin) and `title` are assignable.
+  Assigning any other public name raises `AttributeError`.
+- `save()` displays without blocking by default. `show`/`block` on `FFig` set the
+  defaults and per-call arguments override them; `show=False` also disables
+  default blocking and keeps the figure out of pyplot until `show()` or
+  `save(show=True)` displays it.
+- `colormap` (preset entry or `FFig` argument, default `nipy_spectral`) applies to
+  every color-mapped plot.
+- `watermark()` takes integer pixel offsets `xpos` and `ypos`, both defaulting
+  to 100, matching Matplotlib's `Figure.figimage` contract.
+
 ## Tooling
 
 The project uses **uv** as the package manager (uv.lock is committed).
 
 ```bash
 uv sync --locked          # reproducible install (also updates via `uv lock`)
-uv run ruff check .       # lint (select = ALL, line-length 100)
-uv run ruff format --check .  # formatting check
-uv run pytest             # tests + coverage (via [tool.pytest.ini_options])
+bash scripts/check.sh lint    # shared lint + formatting gate
+bash scripts/check.sh locked  # required types + full pytest, including rendering
 uv build                  # build sdist + wheel into dist/
+bash scripts/check-wheel.sh dist  # validate existing artifacts without rebuilding
 ```
 
-Known test caveat: `tests/test_references.py` checksum tests fail on current
-matplotlib (renderer drift). They are pre-existing and unrelated to packaging;
-exclude with `uv run pytest -k "not references"` until reference images are
-regenerated.
+Rendering tests run in every locked CI job using Agg and bundled DejaVu fonts.
+Dependency boundary jobs exclude renderer-specific snapshots. The six
+reviewed PNG baselines use exact dimensions and a 1.0 RMS image-comparison
+tolerance for minor antialiasing differences. Do not bypass the locked rendering
+gate or regenerate baselines without inspecting the changes. Public API typing
+probes require the locked `ty` dependency and fail if it cannot run.
+Per-image baseline provenance and controlled MacOSX/Agg comparisons are documented
+in `tests/references/README.md`; consult that evidence before changing baselines.
 
 ## CI
 
 - **GitHub Actions** (source of truth):
-  - `.github/workflows/python-package.yml` — lint + test matrix (3.12–3.14) on main pushes/PRs
-  - `.github/workflows/publish-to-pypi.yml` — build, then publish to TestPyPI (main pushes) and PyPI (tag pushes), see Release Process
-- **Codeberg Woodpecker** (`.woodpecker/lint.yaml`, `.woodpecker/test.yaml`) — mirrors the GitHub CI
+  - `.github/workflows/python-package.yml` — reusable verification plus PR trigger; locked tests on 3.12–3.14, minimum direct dependencies on 3.12, latest compatible dependencies on 3.14; no builds
+  - `.github/workflows/publish-to-pypi.yml` — main/tag/manual orchestrator: same-commit verification, one artifact build/upload, separate downloaded-artifact validation, then infrastructure-specific publishing
+- **Codeberg Woodpecker** (`.woodpecker/lint.yaml`, `.woodpecker/test.yaml`,
+  `.woodpecker/dependencies.yaml`) — locked tests on 3.12–3.14; minimum and latest
+  dependency boundary checks both run on 3.12
 
-## Release process (v0.8.x)
+Boundary jobs run native behavior tests; image baselines belong to the locked
+renderer and run in every locked job. Tested direct dependency floors are NumPy
+1.26.0, Matplotlib 3.7.3, pandas 2.1.1, and PyYAML 6.0.2. The Matplotlib/pandas
+floors provide wheels for the minimum supported Python 3.12.
+Both CI providers call `scripts/check.sh` with `lint`, `locked`, `minimum`, or
+`latest`. Boundary profiles update the lockfile and belong in a fresh checkout.
+Artifact validation calls `scripts/check-wheel.sh`, requires one wheel and one
+sdist, and never rebuilds them. Do not copy test commands into publishing jobs.
+
+## Release process
 
 Releases are published automatically from GitHub Actions using **Trusted
 Publishing (OIDC)** — no API tokens or secrets are used anywhere.
@@ -56,18 +91,20 @@ Publishing (OIDC)** — no API tokens or secrets are used anywhere.
 ### Steps
 
 1. **Develop on `dev`**, then prepare the release in `dev`:
-   - Bump `version` in `pyproject.toml` (e.g. `0.8.4`)
+   - Bump `version` in `pyproject.toml` (e.g. `0.9.0`)
    - Add entry to `CHANGELOG.md` (`## [x.y.z] - YYYY-MM-DD` + bullet list)
    - `uv lock` to update uv.lock (it records the project's own version)
 2. **Verify locally**:
+   - `bash scripts/check.sh lint` and `bash scripts/check.sh locked`
    - `rm -rf dist/* && uv build` and inspect wheel metadata
-   - `uv run ruff check .` and `uv run ruff format --check .`
-   - `uv run pytest -k "not references"` (or full; reference failures known)
-3. **Merge `dev` → `main` and push** — the publish workflow runs its build job
-   and the `publish-to-testpypi` job (TestPyPI dry run of the exact artifacts).
+   - `bash scripts/check-wheel.sh dist` to install and check the newly built wheel
+3. **Merge `dev` → `main` and push** — the publish workflow verifies the same
+   commit, builds and uploads the distributions once, then downloads and validates
+   those artifacts in a separate job. Only after validation does
+   `publish-to-testpypi` publish those exact artifacts to TestPyPI.
 4. **Tag the release — the PyPI trigger**:
    ```bash
-   git tag v0.8.4 && git push origin v0.8.4
+   git tag v0.9.0 && git push origin v0.9.0
    ```
    The tag **must** start with `v` (workflow trigger is `tags: ["v*"]`).
    Skipping the tag is why PyPI stays unpublished after a main push.
