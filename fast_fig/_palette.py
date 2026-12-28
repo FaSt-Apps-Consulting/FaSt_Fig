@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Final
 
 import numpy as np
+from matplotlib import colormaps
 from matplotlib.colors import to_rgba
 from matplotlib.rcsetup import cycler
 
@@ -54,6 +55,17 @@ def normalize_palette(colors: Mapping[str, object]) -> dict[str, npt.NDArray[np.
             raise ColorValidationError(msg) from error
         palette[name] = normalized
     return palette
+
+
+def colormap_name(value: object) -> str:
+    """Require the name of a registered Matplotlib colormap."""
+    if not isinstance(value, str):
+        msg = f"colormap must be a string, got {value!r}"
+        raise TypeError(msg)
+    if value not in colormaps:
+        msg = f"Unknown colormap {value!r}; see matplotlib.colormaps for available names"
+        raise ColorValidationError(msg)
+    return str(value)
 
 
 def linestyle_cycle(styles: Sequence[str]) -> Cycler:

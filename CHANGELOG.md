@@ -2,7 +2,10 @@
 
 ## [Unreleased]
 
+- Breaking: Every color-mapped plot now uses one default colormap, `nipy_spectral`, instead of `pcolor` differing from `imshow`, `contour`, and others. Configure it with the `colormap` preset entry or `FFig(colormap=...)`.
+- Breaking: `loglog()` follows the array and DataFrame rules of `plot()`. `step()` does so for a single dataset, which previously raised an error.
 - Own subplot axes, selection, spacing, and automatic colorbars in one `SubplotGrid`. The grid state on `FFig` is read-only; `current_axis` still accepts other axes of the same figure, such as a twin.
+- Fix: `bar_label()`, `clabel()`, `quiverkey()`, and `pie_label()` use the figure's font settings.
 - Fix: Copying an `FFig` no longer ends in a `RecursionError`.
 - Fix: `save("run_0.5")` writes `run_0.5.png`; an unsupported ending is part of the name instead of a file format. A boolean passed as positional DPI raises `TypeError`.
 - Fix: `set_title()` and `suptitle()` replace a title given to `FFig(title=...)` instead of being overwritten by `save()` and `show()`. `fig.title` can be reassigned.

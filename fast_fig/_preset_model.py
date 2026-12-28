@@ -9,7 +9,13 @@ from math import isfinite
 from numbers import Real
 from types import MappingProxyType
 
-from ._palette import ColorValidationError, linestyle_cycle, missing_cycle_colors, normalize_palette
+from ._palette import (
+    ColorValidationError,
+    colormap_name,
+    linestyle_cycle,
+    missing_cycle_colors,
+    normalize_palette,
+)
 
 type TemplateField = float | str | tuple[str, ...]
 type Palette = Mapping[str, tuple[float, ...]]
@@ -49,12 +55,13 @@ class FigTemplate(Mapping[str, TemplateField]):
 
 @dataclass(frozen=True, slots=True)
 class PresetValues:
-    """A fully resolved snapshot of the four public configuration sections."""
+    """A fully resolved snapshot of the public configuration sections."""
 
     templates: Mapping[str, FigTemplate]
     colors: Palette
     color_seq: tuple[str, ...]
     linestyle_seq: tuple[str, ...]
+    colormap: str
 
 
 def require_mapping(value: object, field: str) -> Mapping[str, object]:
@@ -185,10 +192,12 @@ def resolve_presets(built_ins: PresetValues, overrides: Mapping[str, object]) ->
         msg = f"Invalid linestyle_seq {styles!r}: {error}"
         raise ColorValidationError(msg) from error
 
+    colormap = colormap_name(sections.pop("colormap", built_ins.colormap))
+
     templates = dict(built_ins.templates)
     medium = built_ins.templates["m"]
     for name, values in sections.items():
         templates[name] = resolve_template(
             built_ins.templates.get(name, medium), require_mapping(values, name), name=name
         )
-    return PresetValues(MappingProxyType(templates), colors, color_seq, styles)
+    return PresetValues(MappingProxyType(templates), colors, color_seq, styles, colormap)

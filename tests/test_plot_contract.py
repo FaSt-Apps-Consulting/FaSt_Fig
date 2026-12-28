@@ -5,6 +5,7 @@ from datetime import date
 from re import escape
 
 import numpy as np
+import pandas as pd
 import pytest
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
@@ -100,3 +101,34 @@ def test_semilog_rejects_invalid_scale_options_like_native(
         with pytest.raises(ValueError, match=f"^{escape(str(expected.value))}$"):
             getattr(fig, method)(*args, **options)
         assert not fig.current_axis.lines
+
+
+@pytest.mark.parametrize("method", ["plot", "semilogx", "semilogy", "loglog", "step"])
+def test_line_methods_share_single_dataset_rules(method: str) -> None:
+    """Vectors, matrices, and DataFrames mean the same in every line plot."""
+    with FFig(show=False) as fig:
+        draw = getattr(fig, method)
+        (vector,) = draw([5, 6, 7], "r--")
+        np.testing.assert_array_equal(vector.get_xydata(), [[0, 5], [1, 6], [2, 7]])
+        assert (vector.get_color(), vector.get_linestyle()) == ("r", "--")
+
+        matrix = draw([[1, 10, 100], [2, 20, 200]])
+        assert [line.get_xydata().tolist() for line in matrix] == [
+            [[1, 10], [2, 20]],
+            [[1, 100], [2, 200]],
+        ]
+        frame = draw(pd.DataFrame({"a": [1, 2], "b": [3, 4]}, index=pd.Index([5, 6], name="t")))
+        assert [line.get_label() for line in frame] == ["a", "b"]
+        assert fig.get_xlabel() == "t"
+
+
+def test_step_keeps_native_explicit_coordinates_and_position() -> None:
+    """Explicit x/y and named data still follow Matplotlib."""
+    with FFig(show=False) as fig:
+        (line,) = fig.step([1, 2], [3, 4], where="mid")
+        assert line.get_drawstyle() == "steps-mid"
+        (named,) = fig.step("time", "speed", data={"time": [1, 2], "speed": [3, 4]})
+        np.testing.assert_array_equal(named.get_xydata(), line.get_xydata())
+        assert fig.step(pd.DataFrame()) == []
+        with pytest.raises(TypeError):
+            fig.step()

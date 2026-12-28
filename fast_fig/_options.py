@@ -33,6 +33,7 @@ class _RuntimeOptions(GridOptions, total=False):
     show: bool
     block: bool
     presets: FigPresets | None
+    colormap: str | None
 
 
 class FigureOptions(_RuntimeOptions, total=False):

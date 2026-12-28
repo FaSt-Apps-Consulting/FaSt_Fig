@@ -13,16 +13,17 @@ type DataLike = npt.ArrayLike | pd.DataFrame | pd.Series | pd.Index
 type LineInput = DataLike | date | Sequence[date]
 type LineOption = LineInput | Mapping[str, LineInput] | None
 type _PlotCall = tuple[tuple[LineInput, ...], Mapping[str, LineOption]]
-type _NormalizedPlot = tuple[Iterable[_PlotCall], str | None]
+type NormalizedPlot = tuple[Iterable[_PlotCall], str | None]
 
 _MATRIX_NDIM: Final = 2
+_DATA_WITH_FORMAT: Final = 2
 _XY_WITH_FORMAT: Final = 3
 _SAMPLE: Final = ((1, 1, 0), (2, 0, 2), (3, 3, 2), (4, 2, 3), (5, 4, 4), (6, 6, 5), (7, 6, 4))
 
 
 def normalize_plot_input(
     args: tuple[LineInput, ...], options: Mapping[str, LineOption]
-) -> _NormalizedPlot:
+) -> NormalizedPlot:
     """Return native calls in dataset order and any DataFrame x-axis label."""
     if "data" in options:
         data = options["data"]
@@ -50,9 +51,29 @@ def normalize_plot_input(
     return ((args, options),), None
 
 
+def normalize_step_input(
+    args: tuple[LineInput, ...], options: Mapping[str, LineOption]
+) -> NormalizedPlot:
+    """Apply the single-dataset rules of plot(), adding the x values step() requires."""
+    has_format = len(args) == _DATA_WITH_FORMAT and isinstance(args[1], str)
+    if "data" in options or not (len(args) == 1 or has_format):
+        return ((args, options),), None
+    calls, xlabel = normalize_plot_input(args, options)
+    return (
+        (values if len(values) != len(args) else _with_positions(values), native_options)
+        for values, native_options in calls
+        if values
+    ), xlabel
+
+
+def _with_positions(values: tuple[LineInput, ...]) -> tuple[LineInput, ...]:
+    y = np.atleast_1d(np.asanyarray(values[0]))
+    return np.arange(y.size), y, *values[1:]
+
+
 def _implicit_coordinates(
     data: LineInput, fmt: Sequence[LineInput], options: Mapping[str, LineOption]
-) -> _NormalizedPlot:
+) -> NormalizedPlot:
     if isinstance(data, pd.DataFrame):
         index = data.index
         xlabel = "Date" if isinstance(index, pd.DatetimeIndex) else index.name

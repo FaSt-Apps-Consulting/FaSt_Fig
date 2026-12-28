@@ -16,6 +16,10 @@ if TYPE_CHECKING:
 AXES_STYLE_METHODS: Final = frozenset(
     {
         "annotate",
+        "bar_label",
+        "clabel",
+        "pie_label",
+        "quiverkey",
         "text",
         "set_title",
         "set_xticks",

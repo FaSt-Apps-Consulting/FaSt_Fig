@@ -55,6 +55,7 @@ _BUILT_INS: Final = PresetValues(
     colors=freeze_palette(_BUILT_IN_COLORS),
     color_seq=("blue", "red", "green", "orange"),
     linestyle_seq=("-", "--", ":", "-."),
+    colormap="nipy_spectral",
 )
 
 
@@ -62,6 +63,7 @@ def _default_document() -> dict[str, object]:
     return {
         "color_seq": list(_BUILT_INS.color_seq),
         "linestyle_seq": list(_BUILT_INS.linestyle_seq),
+        "colormap": _BUILT_INS.colormap,
         **{name: dict(template) for name, template in _BUILT_INS.templates.items()},
         "colors": {name: list(color) for name, color in _BUILT_IN_COLORS.items()},
     }
@@ -121,6 +123,11 @@ class FigPresets:
     def linestyle_seq(self) -> tuple[str, ...]:
         """Return the ordered styles used in the linestyle cycle."""
         return self._values.linestyle_seq
+
+    @property
+    def colormap(self) -> str:
+        """Return the name of the default colormap for color-mapped plots."""
+        return self._values.colormap
 
 
 def generate_file(filepath: str | Path = "fast_fig_presets_example") -> None:

@@ -100,7 +100,8 @@ with FFig() as fig:
 Transpose row-oriented arrays explicitly with `data.T`. Automatic orientation
 guessing is no longer used. Explicit `plot(x, y)` calls retain Matplotlib's
 coordinate semantics; DataFrames continue to use their index as x.
-The same input rules apply to `semilogx()` and `semilogy()`.
+The same input rules apply to `semilogx()`, `semilogy()`, and `loglog()`, and to
+`step()` when it receives a single dataset.
 
 ## Context Manager
 
@@ -395,8 +396,8 @@ string or `Path` and return a new `FigPresets`. No working-directory discovery
 or fallback file loading occurs; choose and load configuration explicitly.
 
 JSON and YAML retain the root shape: named template entries (`"m"`, `"s"`,
-and custom names) sit alongside `"colors"`, `"color_seq"`, and
-`"linestyle_seq"`; there is no `"templates"` wrapper. This complete JSON
+and custom names) sit alongside `"colors"`, `"color_seq"`, `"linestyle_seq"`,
+and `"colormap"`; there is no `"templates"` wrapper. This complete JSON
 example defines a valid custom palette and matching color cycle:
 
 ```json
@@ -408,7 +409,8 @@ example defines a valid custom palette and matching color cycle:
     "accent": "#c05030"
   },
   "color_seq": ["ink", "accent"],
-  "linestyle_seq": ["-", "--"]
+  "linestyle_seq": ["-", "--"],
+  "colormap": "viridis"
 }
 ```
 
@@ -421,10 +423,15 @@ name must exist in the resulting palette and cycle sequences cannot be empty.
 Invalid fields, colors, styles, or references raise errors during construction
 or loading.
 
+`"colormap"` names the default Matplotlib colormap for every color-mapped plot:
+`pcolor`, `imshow`, `contour`, `contourf`, `scatter`, and others. The built-in
+default is `nipy_spectral`. Override it for one figure with
+`FFig(colormap="viridis")`, or for one call with `cmap=`.
+
 Configuration precedence is built-in defaults, then explicit `FigPresets`,
 then constructor overrides such as `width=12` or `fontsize=14`. `fig.presets`
 is a read-only property exposing the source configuration through read-only
-`templates`, `colors`, `color_seq`, and `linestyle_seq`. Template mappings,
+`templates`, `colors`, `color_seq`, `linestyle_seq`, and `colormap`. Template mappings,
 palette values, and sequences are immutable. Constructor overrides and later
 runtime styling do not change this source snapshot.
 
@@ -483,6 +490,8 @@ silently selecting a default, or returning a failure boolean.
 | `fig.plot(data=values)` supplies the primary data argument | Pass primary data positionally (`fig.plot(values)`); `data=` is reserved for Matplotlib's named-data mapping. |
 | `save()` blocks a script and displays every open figure | It displays only this figure and returns immediately. Use `FFig(block=True)` or `save(..., block=True)` to wait. |
 | Reading or setting `fig.figure_show` | Pass `show=` to `FFig` or `save()`. |
+| `imshow()`, `contour()`, `contourf()`, and mapped `scatter()` use `viridis` | Every plot uses the configured colormap, `nipy_spectral` by default. Use `FFig(colormap="viridis")` or a preset for the old look. |
+| `loglog(matrix)` plots every column against the row index | The first column is x, as in `plot()`. |
 | `define_presets(mapping)` | Use `FigPresets(mapping)` and its read-only inspection properties. |
 | `fill_preset(partial)` | Use `FigPresets({"custom": partial}).templates["custom"]`. |
 | `load_config(path)` | Use `FigPresets.from_json(path)` or `FigPresets.from_yaml(path)`. |

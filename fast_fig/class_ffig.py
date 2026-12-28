@@ -66,7 +66,8 @@ from ._options import (
     validate_figure_options,
     validate_grid_options,
 )
-from ._plot_input import DataLike, normalize_plot_input
+from ._palette import colormap_name
+from ._plot_input import DataLike, normalize_plot_input, normalize_step_input
 from ._preset_model import resolve_template
 from ._style import AXES_STYLE_METHODS, FIGURE_STYLE_METHODS, scoped, with_style
 from .fig_presets import FigPresets
@@ -89,7 +90,7 @@ if TYPE_CHECKING:
     from ._colors import PlotResult, _PlotMethod
     from ._grid import AxisGrid
     from ._options import FigureOptions, GridOptions, WatermarkOptions
-    from ._plot_input import LineInput, LineOption
+    from ._plot_input import LineInput, LineOption, NormalizedPlot
 
 
 type _SurfaceOption = DataLike | Colormap | Normalize | None
@@ -206,6 +207,8 @@ class FFig:
                 Immutable source configuration, by default the built-in presets.
                 Load files explicitly with FigPresets.from_json or .from_yaml.
                 Explicit style and size arguments override this configuration.
+            - colormap : str | None
+                Default colormap for color-mapped plots (from preset)
             - width : float
                 Figure width in cm (from template or preset)
             - height : float
@@ -247,12 +250,15 @@ class FFig:
             raise ValueError(msg)
         settings = resolve_template(templates[self.template], template_overrides(kwargs))
 
+        colormap = kwargs.get("colormap")
+
         self.logger = logging.getLogger(self.__class__.__name__)
         self._style = mpl.RcParams(
             {
                 "font.size": settings.fontsize,
                 "font.family": settings.fontfamily,
                 "lines.linewidth": settings.linewidth,
+                "image.cmap": config.colormap if colormap is None else colormap_name(colormap),
             }
         )
 
@@ -585,7 +591,7 @@ class FFig:
             List of line objects representing the plotted data
 
         """
-        return self._plot_lines(self.current_axis.plot, args, kwargs)
+        return self._plot_lines(self.current_axis.plot, normalize_plot_input(args, kwargs))
 
     @with_style
     def semilogx(
@@ -613,7 +619,7 @@ class FFig:
         >>> fig.semilogx([1, 10, 100], [1, 2, 3])
 
         """
-        return self._plot_lines(self.current_axis.semilogx, args, kwargs)
+        return self._plot_lines(self.current_axis.semilogx, normalize_plot_input(args, kwargs))
 
     @with_style
     def semilogy(
@@ -641,15 +647,33 @@ class FFig:
         >>> fig.semilogy([1, 2, 3], [1, 10, 100])
 
         """
-        return self._plot_lines(self.current_axis.semilogy, args, kwargs)
+        return self._plot_lines(self.current_axis.semilogy, normalize_plot_input(args, kwargs))
+
+    @with_style
+    def loglog(self, *args: LineInput, **kwargs: LineOption) -> list[Line2D]:
+        """Create a line plot with two logarithmic axes; accepts the same input as plot()."""
+        return self._plot_lines(self.current_axis.loglog, normalize_plot_input(args, kwargs))
+
+    @with_style
+    def step(self, *args: LineInput, **kwargs: LineOption) -> list[Line2D]:
+        """Create a step plot.
+
+        A single dataset (and an optional format string) follows the input
+        rules of plot(). Explicit x and y values follow Matplotlib.
+
+        Example:
+        -------
+        >>> fig.step([1, 3, 2], where="mid")
+
+        """
+        return self._plot_lines(self.current_axis.step, normalize_step_input(args, kwargs))
 
     def _plot_lines(
         self,
         method: _PlotMethod[..., list[Line2D]],
-        args: tuple[LineInput, ...],
-        options: Mapping[str, LineOption],
+        normalized: NormalizedPlot,
     ) -> list[Line2D]:
-        calls, xlabel = normalize_plot_input(args, options)
+        calls, xlabel = normalized
         tracked = self._color_manager.track_plot(self.current_axis, method)
         lines: list[Line2D] = []
         for native_args, native_options in calls:
@@ -746,8 +770,8 @@ class FFig:
                 Coordinates of the quadrilateral corners
         **kwargs : DataLike
             Keyword arguments passed to matplotlib's pcolormesh. Common ones:
-            - cmap : str or Colormap, default='nipy_spectral'
-                Colormap to use
+            - cmap : str or Colormap, optional
+                Colormap to use instead of the figure's default
             - vmin, vmax : float, optional
                 Minimum and maximum values for colormap scaling
             - shading : {'flat', 'nearest', 'gouraud'}, optional
@@ -766,7 +790,6 @@ class FFig:
         >>> fig.colorbar()  # Add a colorbar
 
         """
-        kwargs.setdefault("cmap", "nipy_spectral")
         self.handle_surface = self._track_native_plot(self.current_axis.pcolormesh)(*args, **kwargs)
         return self.handle_surface
 
@@ -811,7 +834,6 @@ class FFig:
         >>> fig.colorbar()
 
         """
-        kwargs.setdefault("cmap", "nipy_spectral")
         kwargs.pop("norm", None)
         norm = mpl.colors.LogNorm(vmin=vmin, vmax=vmax)
         self.handle_surface = self._track_native_plot(self.current_axis.pcolormesh)(
@@ -830,7 +852,6 @@ class FFig:
         Similar to pcolor() but creates a plot with:
         - Equal aspect ratio (square)
         - Hidden axes and ticks
-        - Default 'nipy_spectral' colormap
 
         Parameters
         ----------
@@ -856,7 +877,6 @@ class FFig:
         >>> fig.colorbar()  # Optionally add a colorbar
 
         """
-        kwargs.setdefault("cmap", "nipy_spectral")
         self.handle_surface = self._track_native_plot(self.current_axis.pcolormesh)(*args, **kwargs)
         self.current_axis.axis("off")
         self.current_axis.set_aspect("equal")
