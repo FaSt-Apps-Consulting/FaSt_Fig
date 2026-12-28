@@ -7,7 +7,7 @@ Key features:
 - Simplified plotting methods with smart defaults
 - Automatic handling of DataFrames
 - Context manager support for clean resource management
-- Type hints and logging for better development experience
+- Type hints and clear errors for better development experience
 
 ## Installation
 
@@ -76,6 +76,19 @@ Export failures raise their original exceptions immediately, including filesyste
 errors and unsupported-format errors. No partial success list is returned.
 Earlier files remain on disk if a later export fails; later formats are not
 attempted. Failed or incomplete files are not automatically removed.
+
+`save()` and `show()` call `set_parameters()`, which applies a tight layout and
+then any configured `wspace` and `hspace`. Call it yourself to update the layout
+without saving or displaying.
+
+## Watermarks
+
+`watermark()` places an image on the figure, offset by integer pixels. Add it
+before saving; a missing file raises `FileNotFoundError`:
+
+```python
+fig.watermark("logo.png", xpos=100, ypos=100, alpha=0.15)  # the default values
+```
 
 ## Titles
 
@@ -174,10 +187,23 @@ fig.colorbar(label="Values")  # add colorbar
 
 fig.pcolor_log(z)  # pseudocolor with logarithmic color scale
 
+fig.pcolor_square(z)  # pseudocolor with equal aspect ratio and hidden axes
+
 fig.contour(z, levels=[0.2, 0.5, 0.8])  # contour plot
 
 # Scatter plots
 fig.scatter(x, y, c=colors, s=sizes)  # scatter plot with colors and sizes
+```
+
+`fill_between()` shades an area in the color of the last plot, or in the next
+cycle color on an empty subplot. It defaults to `alpha=0.1` and no outline;
+pass `color=`, `alpha=`, or `linewidth=` to change this:
+
+```python
+x = np.linspace(0, 10, 100)
+y = np.sin(x)
+fig.plot(x, y)
+fig.fill_between(x, y - 0.1, y + 0.1)  # translucent band around the line
 ```
 
 `fig.last_color` returns the color of the last remaining **primary dataset on
@@ -472,8 +498,6 @@ precedence over the template.
 
 The built-in color sequence is blue, red, green, orange; the built-in
 linestyles are solid (`-`), dashed (`--`), dotted (`:`), and dash-dot (`-.`).
-- Default colors: blue, red, green, orange
-- Default line styles: solid (-), dashed (--), dotted (:), dash-dot (-.)
 
 ## Breaking changes and migration
 
@@ -501,6 +525,9 @@ silently selecting a default, or returning a failure boolean.
 | `handle_fig`, `current_axis`, `handle_plot` | `figure`, `ax`, `lines` |
 | `handle_axis`, shaped by the grid | `axes`, always a flat tuple; `handle_axis[1, 0]` in a two-column grid is `axes[2]` |
 | `subplot_nrows`, `subplot_ncols`, `subplot_index` | `nrows`, `ncols`, `index` |
+| `subplot_sharex`, `subplot_sharey`, `subplot_wspace`, `subplot_hspace` | Pass `sharex=`, `sharey=`, `wspace=`, or `hspace=` to `FFig(...)` or `subplot(...)`. |
+| Reading `fig.linewidth` | Pass `linewidth=` to `FFig(...)`; read a preset value from `fig.presets.templates[fig.template].linewidth`. |
+| `fig.logger` | Use `logging.getLogger("fast_fig")`. |
 | `handle_bar`, `handle_surface` | Keep the artist returned by the plotting method. |
 | `bar_plot(...)` | `bar(...)` |
 | `subplot(3)`, `subplot()` | `set_current_axis(3)`, `next_axis()` |
@@ -579,7 +606,7 @@ to the publishing jobs.
 
 ## License
 
-Licensed under MIT License. See [LICENSE](LICENSE) for details.
+Licensed under MIT License. See [LICENSE](https://codeberg.org/FaSt-Apps/FaSt_Fig/src/branch/main/LICENSE) for details.
 
 ## Author
 

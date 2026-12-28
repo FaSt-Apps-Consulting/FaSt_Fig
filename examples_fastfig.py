@@ -142,10 +142,10 @@ fig.show()
 
 # %% Example for custom preset with YAML file
 # Create a custom preset configuration
-generate_file(filepath="example_preset.yaml")
+generate_file(filepath="fast_fig_presets.yaml")
 
 # Use the custom preset
-fig = FFig(presets=FigPresets.from_yaml("example_preset.yaml"), show=False)
+fig = FFig(presets=FigPresets.from_yaml("fast_fig_presets.yaml"), show=False)
 x = np.linspace(0, 10, 100)
 fig.plot(x, np.sin(x), label="sin(x)")
 fig.plot(x, np.cos(x), label="cos(x)")

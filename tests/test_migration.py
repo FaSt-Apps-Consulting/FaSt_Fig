@@ -13,6 +13,7 @@ from fast_fig import FFig
         ("handle_fig", "figure"),
         ("handle_plot", "lines"),
         ("handle_surface", "returned by"),
+        ("logger", "getLogger"),
         ("subplot_index", "index"),
         ("bar_plot", "bar"),
     ],

@@ -17,6 +17,7 @@ _REPLACEMENTS: Final = {
     "handle_plot": "lines",
     "handle_surface": _RETURNED,
     "linewidth": "the linewidth argument of FFig()",
+    "logger": "logging.getLogger('fast_fig')",
     "subplot_hspace": "the hspace argument of FFig() or subplot()",
     "subplot_index": "index",
     "subplot_ncols": "ncols",
