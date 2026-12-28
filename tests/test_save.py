@@ -106,14 +106,14 @@ def test_save_draws_owned_figure_without_drawing_active_figure(
     tmp_path: Path, *, write_file: bool
 ) -> None:
     """Saving or refreshing a figure does not redraw another active figure."""
-    with FFig(show=False) as saved, FFig(show=False) as active:
+    with FFig() as saved, FFig() as active:
         saved.plot([1, 2, 3])
         active.plot([3, 2, 1])
         drawn = []
         saved.figure.canvas.mpl_connect("draw_event", lambda _: drawn.append("saved"))
         active.figure.canvas.mpl_connect("draw_event", lambda _: drawn.append("active"))
 
-        paths = saved.save(tmp_path / "owned.png" if write_file else None, dpi=40)
+        paths = saved.save(tmp_path / "owned.png" if write_file else None, dpi=40, show=False)
 
         assert "saved" in drawn
         assert "active" not in drawn

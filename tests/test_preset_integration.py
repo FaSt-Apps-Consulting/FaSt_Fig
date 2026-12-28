@@ -74,12 +74,12 @@ def test_constructor_failure_deregisters_only_its_own_figure(
         assert plt.fignum_exists(figure.number)
         pytest.fail("native subplot setup failed")
 
-    with FFig(show=False) as existing:
+    with FFig() as existing:
         before = plt.get_fignums()
         monkeypatch.setattr(Figure, "subplots", fail_native_setup)
         try:
             with pytest.raises(pytest.fail.Exception, match="native subplot setup failed"):
-                FFig(show=False)
+                FFig()
             assert plt.get_fignums() == before
             assert plt.fignum_exists(existing.figure.number)
         finally:

@@ -6,12 +6,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import matplotlib.pyplot as plt
 import pytest
 
 from fast_fig import FFig
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 
 @pytest.mark.parametrize("display", [lambda fig: fig.save(None), lambda fig: fig.show()])
@@ -46,6 +48,46 @@ def test_hidden_figures_never_block_by_default() -> None:
         show.assert_not_called()
         fig.show()
         show.assert_called_once_with(block=False)
+
+
+def test_hidden_figure_is_unknown_to_pyplot(tmp_path: Path) -> None:
+    """Notebooks and plt.show() display all pyplot figures, so none may be hidden."""
+    before = plt.get_fignums()
+    with FFig(show=False, nrows=2) as fig:
+        fig.plot([1, 2, 3])
+        fig.save(tmp_path / "hidden.png")
+        fig.clear()
+        assert plt.get_fignums() == before
+
+
+@pytest.mark.parametrize("display", [lambda fig: fig.save(None, show=True), lambda fig: fig.show()])
+def test_explicit_display_overrides_hidden_default(display: Callable[[FFig], None]) -> None:
+    """Displaying registers the same figure once, with its content, until it is closed."""
+    before = plt.get_fignums()
+    with FFig() as other, FFig(show=False) as fig, patch("matplotlib.pyplot.show") as show:
+        native, size = fig.figure, tuple(fig.figure.get_size_inches())
+        (line,) = fig.plot([1, 2, 3])
+        display(fig)
+        display(fig)
+
+        assert show.call_count == 2
+        assert plt.gcf() is native is fig.figure
+        assert plt.get_fignums() == [*before, other.figure.number, native.number]
+        assert tuple(native.get_size_inches()) == size
+        assert fig.lines == [line]
+    assert plt.get_fignums() == before
+
+
+def test_closed_hidden_figure_is_not_displayed() -> None:
+    """Closing before the first display also prevents a later window."""
+    before = plt.get_fignums()
+    fig = FFig(show=False)
+    fig.close()
+    with patch("matplotlib.pyplot.show") as show:
+        fig.show()
+        fig.save(None, show=True)
+    show.assert_not_called()
+    assert plt.get_fignums() == before
 
 
 @pytest.mark.parametrize("closed", [False, True])

@@ -63,9 +63,14 @@ figure, or override it for one call:
 | Setting | Effect |
 | --- | --- |
 | `FFig()` | `save()` displays and returns immediately |
-| `FFig(show=False)` | `save()` only saves; `block` has no effect as a default |
+| `FFig(show=False)` | The figure stays hidden and `save()` only saves; `block` has no effect as a default |
 | `FFig(block=True)` | `save()` and `show()` wait until all windows are closed |
 | `save(..., show=..., block=...)` | overrides both for this call |
+
+`fig.show()` and `save(..., show=True)` always override `FFig(show=False)`.
+Until then, a hidden figure is unknown to pyplot: notebooks, `plt.show()`, and
+other figures do not display it, and `plt.gcf()` or `plt.close("all")` do not
+affect it. Once displayed, it behaves like any other figure.
 
 Without blocking, windows close when a plain script ends or a `with` block
 exits. Set `block=True`, or end the script with `fig.show(block=True)`, to keep
@@ -519,6 +524,7 @@ silently selecting a default, or returning a failure boolean.
 | `fig.count(...)`, `fig.reshape(...)`, or other accidentally delegated container methods | Use explicit handles such as `fig.lines` or `fig.axes` and their documented Matplotlib APIs. |
 | `fig.plot(data=values)` supplies the primary data argument | Pass primary data positionally (`fig.plot(values)`); `data=` is reserved for Matplotlib's named-data mapping. |
 | `save()` blocks a script and displays every open figure | It displays only this figure and returns immediately. Use `FFig(block=True)` or `save(..., block=True)` to wait. |
+| `FFig(show=False)` figures are available through `plt.gcf()` and `fig.figure.number` | They are unknown to pyplot until `fig.show()` or `save(..., show=True)`. Use `fig.figure` and `fig.close()`. |
 | Reading or setting `fig.figure_show` | Pass `show=` to `FFig` or `save()`. |
 | `imshow()`, `contour()`, `contourf()`, and mapped `scatter()` use `viridis` | Every plot uses the configured colormap, `nipy_spectral` by default. Use `FFig(colormap="viridis")` or a preset for the old look. |
 | `loglog(matrix)` plots every column against the row index | The first column is x, as in `plot()`. |

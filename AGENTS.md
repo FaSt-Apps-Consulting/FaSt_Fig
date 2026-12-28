@@ -28,7 +28,8 @@ extensions), single import package `fast_fig/`.
   Assigning any other public name raises `AttributeError`.
 - `save()` displays without blocking by default. `show`/`block` on `FFig` set the
   defaults and per-call arguments override them; `show=False` also disables
-  default blocking.
+  default blocking and keeps the figure out of pyplot until `show()` or
+  `save(show=True)` displays it.
 - `colormap` (preset entry or `FFig` argument, default `nipy_spectral`) applies to
   every color-mapped plot.
 - `watermark()` takes integer pixel offsets `xpos` and `ypos`, both defaulting

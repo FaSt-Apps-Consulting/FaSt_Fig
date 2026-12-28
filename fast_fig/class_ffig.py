@@ -38,7 +38,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ._colors import AXES_PLOT_METHODS, ColorManager
-from ._display import show_figure
+from ._display import create_figure, register_figure, show_figure
 from ._export import export_figure
 from ._grid import SubplotGrid
 from ._legends import LegendHandle, relabel
@@ -145,7 +145,9 @@ class FFig:
             Title of a single axis, or suptitle of several. A later
             set_title() or suptitle() call replaces it.
         **kwargs
-            - show : Display the figure in save(), by default True.
+            - show : Display the figure in save(), by default True. False keeps
+              the figure hidden, also from pyplot and notebooks, until show()
+              or save(show=True) displays it.
             - block : Wait in save() and show() until all windows are closed,
               by default False. Has no effect together with show=False.
             - isubplot : Index of the initially selected subplot, by default 0.
@@ -204,10 +206,13 @@ class FFig:
         self._show = kwargs.get("show", True)
         # A figure that is not displayed by default must never stall a batch run.
         self._block = self._show and kwargs.get("block", False)
+        self._closed = False
 
         with ExitStack() as rollback:
             with mpl.rc_context(self._style):
-                self._figure = plt.figure(figsize=(settings.width / 2.54, settings.height / 2.54))
+                self._figure = create_figure(
+                    (settings.width / 2.54, settings.height / 2.54), hidden=not self._show
+                )
                 rollback.callback(plt.close, self.figure)
             self._grid = SubplotGrid(self.figure)
             self.subplot(
@@ -849,7 +854,7 @@ class FFig:
             raise FileNotFoundError(msg)
 
     def show(self: FFig, *, block: bool | None = None) -> None:
-        """Apply the layout and display this figure.
+        """Apply the layout and display this figure, even if created with show=False.
 
         Parameters
         ----------
@@ -872,6 +877,12 @@ class FFig:
         """
         block = self._resolve_block(block)
         self.set_parameters()
+        self._display(block=block)
+
+    def _display(self, *, block: bool) -> None:
+        """Display the figure, first giving a hidden one its window."""
+        if not self._closed:
+            register_figure(self.figure)
         show_figure(self.figure, block=block)
 
     def _resolve_block(self, block: bool | None) -> bool:  # noqa: FBT001
@@ -903,7 +914,8 @@ class FFig:
         transparent : bool | None, optional
             Transparent background; None uses Matplotlib's default.
         show : bool | None, optional
-            Whether to display afterwards. None inherits the figure's default.
+            Whether to display afterwards, overriding the figure's default. None
+            inherits it.
         block : bool | None, optional
             Whether displaying waits until all open windows are closed. None
             inherits the figure's default.
@@ -938,7 +950,7 @@ class FFig:
 
         self.figure.canvas.draw()
         if display:
-            show_figure(self.figure, block=block)
+            self._display(block=block)
 
         return saved_files
 
@@ -977,6 +989,7 @@ class FFig:
 
         """
         plt.close(self.figure)
+        self._closed = True
 
 
 # %%

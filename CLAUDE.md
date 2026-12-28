@@ -22,7 +22,7 @@ uv run --no-sync ruff check --fix . && uv run --no-sync ruff format .
 
 ## Architecture
 
-`FFig` (`fast_fig/class_ffig.py`) is the public facade. It owns one pyplot figure and coordinates the private `_*.py` modules that hold the logic: `_grid.py` (subplots), `_colors.py`/`_datasets.py` (cycles and tracking), `_export.py`, `_display.py`, `_limits.py`, `_legends.py`. Prefer extending those over adding logic or mixins to `FFig`.
+`FFig` (`fast_fig/class_ffig.py`) is the public facade. It owns one figure (registered with pyplot unless created with `show=False` and not yet displayed) and coordinates the private `_*.py` modules that hold the logic: `_grid.py` (subplots), `_colors.py`/`_datasets.py` (cycles and tracking), `_export.py`, `_display.py`, `_limits.py`, `_legends.py`. Prefer extending those over adding logic or mixins to `FFig`.
 
 **Three routes to Matplotlib.** Behavior depends on how a call reaches it:
 

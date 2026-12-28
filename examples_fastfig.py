@@ -8,23 +8,22 @@ import pandas as pd
 from fast_fig import FFig, FigPresets
 from fast_fig.fig_presets import generate_file
 
-# Saving displays by default. FFig(show=False) disables that default, while
-# save(show=...) overrides it for one call.
-fig = FFig(show=False)
+# Simple example
+fig = FFig()
 fig.plot([1, 3, 3, 2], label="values")
-fig.save("fig_example.png", show=True)
-fig.close()
+fig.save("example_fig1.png")
+# fig.show()  # Alternative just show without saving # noqa: ERA001
 
-# %% Very simple example
+# %% Example that is not shown but saved
 fig = FFig(show=False)
 fig.plot([1, 1, 4, 1])
 fig.plot([2, 3, 4, 1])
 fig.legend()
-fig.show()
-# fig.save("fig_example1.png")  # noqa: ERA001
+fig.save("example_fig2.png")
+# fig.show()  # Alternative just show without saving # noqa: ERA001
 
 # %% More complex example
-fig = FFig("l", nrows=2, sharex=True, show=False)  # create figure with template l=large
+fig = FFig("l", nrows=2, sharex=True)  # create figure with template l=large
 fig.plot([1, 2, 3, 1, 2, 3, 4, 1, 1])  # plot first data set
 fig.set_title("First data set")  # set title for subplot
 fig.next_axis()  # set focus to next subplot/axis
@@ -38,7 +37,7 @@ fig.show()
 
 
 # %% Check color sequence
-fig = FFig(show=False)
+fig = FFig()
 fig.plot([1, 1, 4, 1], label="1")
 fig.plot([2, 3, 4, 1], label="2")
 fig.plot([3, 2, 1, 1], label="3")
@@ -60,13 +59,13 @@ mat = np.column_stack(
         1.5 * rng.standard_normal(8),
     ]
 )
-fig = FFig(show=False)
+fig = FFig()
 fig.plot(mat)
 fig.show()
 
 # %% Read custom preset JSON
 generate_file(filepath="fast_fig_presets.json")
-fig = FFig(presets=FigPresets.from_json("fast_fig_presets.json"), show=False)
+fig = FFig(presets=FigPresets.from_json("fast_fig_presets.json"))
 fig.plot([1, 1, 4, 1], label="1")
 fig.plot([2, 3, 4, 1], label="2")
 fig.plot([3, 2, 1, 1], label="3")
@@ -85,7 +84,7 @@ e_gauss = 2 * np.exp(-(xmesh**2 + ymesh**2) / r_gauss**2) + np.exp(
     -((xmesh - 10) ** 2 + (ymesh + 20) ** 2) / (r_gauss / 2) ** 2
 )
 
-fig = FFig("l", nrows=2, ncols=2, show=False)  # create figure with template l=large
+fig = FFig("l", nrows=2, ncols=2)  # create figure with template l=large
 fig.plot([1, 2, 3, 1, 2, 3, 4, 1, 1])  # plot first data set
 fig.set_xlabel("Number of values")
 fig.set_ylabel("Count")
@@ -111,7 +110,7 @@ fig.suptitle("Simulation result")  # set title for subplot
 fig.show()
 
 # %% Create thumbnail
-fig = FFig(show=False)
+fig = FFig()
 fig.pcolor(e_gauss)
 fig.set_title("Profile")
 fig.set_ylabel("Y-Axis")
@@ -131,7 +130,7 @@ df = pd.DataFrame(
 )
 
 # Plot DataFrame columns
-fig = FFig("l", show=False)
+fig = FFig("l")
 fig.plot(df)
 fig.legend()
 fig.set_xlabel("Date")
@@ -145,7 +144,7 @@ fig.show()
 generate_file(filepath="fast_fig_presets.yaml")
 
 # Use the custom preset
-fig = FFig(presets=FigPresets.from_yaml("fast_fig_presets.yaml"), show=False)
+fig = FFig(presets=FigPresets.from_yaml("fast_fig_presets.yaml"))
 x = np.linspace(0, 10, 100)
 fig.plot(x, np.sin(x), label="sin(x)")
 fig.plot(x, np.cos(x), label="cos(x)")
@@ -170,7 +169,7 @@ Z = (
 )
 
 # Create visualization
-fig = FFig("square", show=False)  # Use square template
+fig = FFig("square")  # Use square template
 # Create heatmap with custom colormap
 fig.pcolor(X, Y, Z, cmap="magma", vmin=0)
 # Add contour lines with custom styling

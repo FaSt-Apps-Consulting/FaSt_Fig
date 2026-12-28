@@ -1,14 +1,33 @@
 # Copyright (c) 2026 Fabian Stutzki
-"""Display one figure without blocking, or wait for all open windows."""
+"""Create figures with or without a pyplot window, and display them."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import cast
 
 import matplotlib.pyplot as plt
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from matplotlib.figure import Figure
 
-if TYPE_CHECKING:
-    from matplotlib.figure import Figure
+
+def create_figure(figsize: tuple[float, float], *, hidden: bool) -> Figure:
+    """Create a figure, keeping a hidden one unknown to pyplot.
+
+    Notebooks and ``plt.show()`` display every figure pyplot knows, so a hidden
+    figure must not be registered there until it is displayed explicitly.
+    """
+    if not hidden:
+        return plt.figure(figsize=figsize)
+    figure = Figure(figsize=figsize)
+    FigureCanvasAgg(figure)
+    return figure
+
+
+def register_figure(figure: Figure) -> None:
+    """Hand a hidden figure to pyplot, which creates its window; repeated calls do nothing."""
+    if figure.canvas.manager is None:
+        # Matplotlib before 3.11 adopts an existing figure only through FigureClass.
+        plt.figure(FigureClass=cast("type[Figure]", lambda **_: figure))
 
 
 def show_figure(figure: Figure, *, block: bool) -> None:

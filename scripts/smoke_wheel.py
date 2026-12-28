@@ -90,7 +90,7 @@ def _check_rendering() -> None:
         preset_file = Path(temp_dir) / "presets.json"
         preset_file.write_text('{"m": {"width": 10.16, "height": 7.62}}', encoding="utf-8")
         presets = fast_fig.FigPresets.from_json(preset_file)
-        with fast_fig.FFig(show=False, presets=presets) as fig:
+        with fast_fig.FFig(presets=presets) as fig:
             figure_number = fig.figure.number
             _check("Figure was not registered", condition=plt.fignum_exists(figure_number))
             fig.plot([[0, 0, 2], [1, 2, 1], [2, 1, 0]])
@@ -111,7 +111,7 @@ def _check_rendering() -> None:
             )
             size = tuple(fig.figure.get_size_inches())
             _check(f"Expected {SIZE_INCHES} in, got {size}", condition=size == SIZE_INCHES)
-            exported = fig.save(png, "pdf", ".svg", "png", ".pdf")
+            exported = fig.save(png, "pdf", ".svg", "png", ".pdf", show=False)
             _check(f"Expected {expected}, exported {exported}", condition=exported == expected)
 
         _check(

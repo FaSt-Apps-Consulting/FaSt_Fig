@@ -24,7 +24,7 @@ SHOW = False
 
 def test_context_manager() -> None:
     """Test using FFig as a context manager."""
-    with FFig(show=SHOW) as fig:
+    with FFig() as fig:
         fig.plot([1, 2, 3])
         assert len(fig.ax._children) == 1, "Plot should generate one line"  # noqa: SLF001
 
@@ -37,7 +37,7 @@ def test_context_manager() -> None:
 def test_context_manager_closes_without_suppressing_body_error() -> None:
     """An exceptional context exit deregisters the figure and lets the error escape."""
     error = RuntimeError("body failure")
-    fig = FFig(show=SHOW)
+    fig = FFig()
     number = fig.figure.number
     assert plt.fignum_exists(number)
 
@@ -80,9 +80,9 @@ def test_clear(nrows: int, ncols: int, index: int, clear_method: str) -> None:
 
 def test_close_is_idempotent_and_allows_reuse_without_registration(tmp_path: Path) -> None:
     """The closed figure remains usable without replacing its native figure or opening a window."""
-    with FFig(show=SHOW) as other:
+    with FFig() as other:
         registered = plt.get_fignums()
-        with FFig(show=SHOW) as fig:
+        with FFig() as fig:
             native = fig.figure
             assert native.number in plt.get_fignums()
             assert fig.close() is None
@@ -95,7 +95,7 @@ def test_close_is_idempotent_and_allows_reuse_without_registration(tmp_path: Pat
             (line,) = fig.plot([4, 5, 6])
             assert tuple(native.axes[0].lines) == (line,)
             path = tmp_path / "closed.png"
-            assert fig.save(path) == [path]
+            assert fig.save(path, show=False) == [path]
             assert path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
             assert plt.get_fignums() == registered
             assert plt.gcf() is other.figure
@@ -250,7 +250,7 @@ def test_close_propagates_native_failure(monkeypatch: pytest.MonkeyPatch) -> Non
     def fail_close(_figure: Figure) -> None:
         raise error
 
-    with FFig(show=SHOW) as fig:
+    with FFig() as fig:
         number = fig.figure.number
         with monkeypatch.context() as patch:
             patch.setattr(plt, "close", fail_close)
