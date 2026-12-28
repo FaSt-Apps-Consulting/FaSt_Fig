@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from cycler import Cycler
     from matplotlib.axes import Axes
     from matplotlib.cm import ScalarMappable
+    from matplotlib.lines import Line2D
 
     from ._datasets import PlotResult
 
@@ -202,6 +203,14 @@ class ColorManager:
             return result
 
         return tracked
+
+    def record_lines(self, axis: Axes, lines: Iterable[Line2D]) -> None:
+        """Remember the lines of one complete line-plot call."""
+        self._datasets.record_lines(axis, lines)
+
+    def latest_lines(self, axis: Axes) -> list[Line2D]:
+        """Return the remaining lines of the latest line-plot call."""
+        return self._datasets.latest_lines(axis)
 
     def last_color(self, axis: Axes) -> npt.ArrayLike:
         """Return the last remaining primary dataset color on the requested subplot."""

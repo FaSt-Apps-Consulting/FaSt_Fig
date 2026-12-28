@@ -6,8 +6,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from weakref import WeakKeyDictionary, ref
 
-import numpy as np
-import numpy.typing as npt
 from matplotlib.axes import Axes
 
 from ._mappables import remove_auto_colorbar
@@ -25,13 +23,9 @@ if TYPE_CHECKING:
     from ._options import GridOptions
 
 
-type AxisGrid = Axes | npt.NDArray[np.object_]
-
-
 class SubplotGrid:
     """Single owner of everything that must change together when subplots are rebuilt."""
 
-    layout: AxisGrid
     axes: tuple[Axes, ...]
     nrows: int
     ncols: int
@@ -78,9 +72,7 @@ class SubplotGrid:
         clear_figure: Callable[[], None],
     ) -> None:
         """Publish the new axes and selection only after native replacement succeeded."""
-        self.layout = _replace_axes(
-            self._figure, dimensions, options, cycle=cycle, clear_figure=clear_figure
-        )
+        _replace_axes(self._figure, dimensions, options, cycle=cycle, clear_figure=clear_figure)
         self.axes = tuple(self._figure.axes)
         self.nrows, self.ncols = map(int, dimensions)
         self._options = options
@@ -120,7 +112,7 @@ def _replace_axes(
     *,
     cycle: Cycler,
     clear_figure: Callable[[], None],
-) -> AxisGrid:
+) -> None:
     """Prepare on the original figure, then clear and reattach the completed grid."""
     spacing = {"wspace": options.get("wspace"), "hspace": options.get("hspace")}
     existing = set(figure.axes)
@@ -130,7 +122,7 @@ def _replace_axes(
     observers: CallbackRegistry = vars(figure)["_axobservers"]
     with observers.blocked(signal="_axes_change_event"):
         try:
-            grid: AxisGrid = figure.subplots(
+            figure.subplots(
                 nrows=dimensions[0],
                 ncols=dimensions[1],
                 sharex=options.get("sharex", False),
@@ -164,4 +156,3 @@ def _replace_axes(
     if spec is not None:
         spec.wspace = spec.hspace = None
     figure.subplots_adjust(**spacing)
-    return grid

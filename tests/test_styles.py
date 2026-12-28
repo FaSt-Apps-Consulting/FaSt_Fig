@@ -68,7 +68,7 @@ def test_figure_retains_style_after_another_figure(
         assert label.get_fontsize() == 8
         assert text.get_fontsize() == 8
         assert text.get_fontfamily() == ["serif"]
-        assert first.current_axis.get_legend().get_texts()[0].get_fontsize() == 8
+        assert first.ax.get_legend().get_texts()[0].get_fontsize() == 8
         assert twin.yaxis.label.get_fontsize() == 8
         assert second_line.get_linewidth() == 7
 

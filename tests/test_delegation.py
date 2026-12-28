@@ -3,7 +3,7 @@
 
 import copy
 
-import numpy as np
+import pandas as pd
 import pytest
 from matplotlib.axes import _axes
 
@@ -15,9 +15,9 @@ from fast_fig._style import AXES_STYLE_METHODS
 def test_forwarding_prefers_axes_when_both_handles_have_the_method() -> None:
     """A shared native name stays bound to the selected axis, not the figure."""
     with FFig(ncols=2, isubplot=1, show=False) as fig:
-        assert fig.get_facecolor == fig.current_axis.get_facecolor
-        assert fig.get_facecolor != fig.handle_fig.get_facecolor
-        assert fig.get_size_inches == fig.handle_fig.get_size_inches
+        assert fig.get_facecolor == fig.ax.get_facecolor
+        assert fig.get_facecolor != fig.figure.get_facecolor
+        assert fig.get_size_inches == fig.figure.get_size_inches
 
 
 def test_figure_presets_property_cannot_be_replaced() -> None:
@@ -29,35 +29,39 @@ def test_figure_presets_property_cannot_be_replaced() -> None:
         assert fig.presets is config
 
 
-def test_line_list_operations_require_explicit_handle() -> None:
-    """Expose list operations on the line handle, not the facade."""
-    with FFig(show=False) as fig:
-        (line,) = fig.plot([1, 2, 3])
-        lines = fig.handle_plot
-        assert lines is not None
-        assert lines.count(line) == 1
-        assert not hasattr(fig, "count")
+def test_lines_follow_the_latest_line_plot_of_the_selected_subplot() -> None:
+    """Return a whole multi-column plot, skip other artists, and drop removed lines."""
+    with FFig(ncols=2, show=False) as fig:
+        assert fig.lines == []
+        fig.plot([1, 2, 3])
+        first, second = fig.plot(pd.DataFrame({"a": [1, 2], "b": [3, 4]}))
+        fig.scatter([1, 2], [3, 4])
+        assert fig.lines == [first, second]
+        first.remove()
+        assert fig.lines == [second]
+        fig.next_axis()
+        assert fig.lines == []
 
 
-@pytest.mark.parametrize(("nrows", "ncols", "shape"), [(2, 1, (2,)), (1, 2, (2,)), (2, 2, (2, 2))])
-def test_array_operations_require_explicit_grid(
-    nrows: int, ncols: int, shape: tuple[int, ...]
-) -> None:
-    """Keep NumPy's squeezed shapes and row-major order on the explicit handle."""
+@pytest.mark.parametrize(("nrows", "ncols"), [(1, 1), (2, 1), (1, 2), (2, 2)])
+def test_axes_match_subplot_indices_for_every_grid_shape(nrows: int, ncols: int) -> None:
+    """Index the tuple exactly like set_current_axis(), excluding colorbar axes."""
     with FFig(nrows=nrows, ncols=ncols, show=False) as fig:
-        grid = fig.handle_axis
-        assert isinstance(grid, np.ndarray)
-        assert grid.shape == shape
-        assert list(grid.reshape(-1)) == fig.handle_fig.axes
-        assert not hasattr(fig, "reshape")
+        fig.pcolor([[1, 2], [3, 4]])
+        fig.colorbar()
+        assert len(fig.axes) == nrows * ncols
+        for index, axis in enumerate(fig.axes):
+            fig.set_current_axis(index)
+            assert fig.ax is axis
+            assert fig.index == index
 
 
 def test_shallow_copy_shares_the_native_figure() -> None:
     """Copying must not recurse while the copy has no handles yet."""
     with FFig(show=False) as fig:
-        assert copy.copy(fig).handle_fig is fig.handle_fig
+        assert copy.copy(fig).figure is fig.figure
         with pytest.raises(AttributeError, match="no attribute"):
-            _ = FFig.__new__(FFig).current_axis
+            _ = FFig.__new__(FFig).ax
 
 
 def test_every_native_drawing_method_is_classified() -> None:

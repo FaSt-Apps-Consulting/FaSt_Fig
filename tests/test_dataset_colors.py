@@ -15,14 +15,14 @@ def test_empty_and_cleared_subplot_has_no_dataset_color() -> None:
     """An empty subplot cannot borrow another subplot's color."""
     with FFig(ncols=2, show=False) as fig:
         fig.plot([1, 2], color="red")
-        fig.subplot(1)
+        fig.set_current_axis(1)
         with pytest.raises(ValueError, match="No plot exists yet"):
             _ = fig.last_color
         fig.plot([2, 1], color="green")
         fig.cla()
         with pytest.raises(ValueError, match="No plot exists yet"):
             _ = fig.last_color
-        fig.subplot(0)
+        fig.set_current_axis(0)
         assert fig.last_color == "red"
 
 
@@ -34,16 +34,16 @@ def test_color_history_does_not_follow_moved_artists(*, different_figure: bool) 
         moved = first.plot([2, 1], color="green")[0]
         target = second if different_figure else first
         if not different_figure:
-            target.subplot(1)
+            target.set_current_axis(1)
         moved.remove()
         target.add_line(moved)
         moved.set_color("blue")
 
-        first.subplot(0)
+        first.set_current_axis(0)
 
         assert first.last_color == "red"
         if not different_figure:
-            target.subplot(1)
+            target.set_current_axis(1)
         assert target.last_color == "blue"
 
 
@@ -51,12 +51,12 @@ def test_detached_subplot_has_no_dataset_color() -> None:
     """A removed axes cannot provide the figure's last dataset color."""
     with FFig(show=False) as fig:
         fig.plot([1, 2], color="red")
-        fig.handle_fig.delaxes(fig.current_axis)
+        fig.figure.delaxes(fig.ax)
         with pytest.raises(ValueError, match="No plot exists yet"):
             _ = fig.last_color
 
 
-@pytest.mark.parametrize("method", ["bar", "barh", "bar_plot"])
+@pytest.mark.parametrize("method", ["bar", "barh"])
 def test_bar_dataset_color_ignores_errorbars(method: str) -> None:
     """Bar colors take precedence over their differently colored error bars."""
     with FFig(show=False) as fig:

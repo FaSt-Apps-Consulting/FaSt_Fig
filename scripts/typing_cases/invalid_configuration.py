@@ -20,3 +20,5 @@ fig.presets.color_seq = ("red",)  # expect: invalid-assignment
 fig.presets.colors["blue"] = (0.0, 0.0, 1.0)  # expect: invalid-assignment
 fig.presets.templates["m"]["width"] = 18.0  # expect: invalid-assignment
 fig.presets.templates["m"].width = 18.0  # expect: invalid-assignment
+fig.index = 1  # expect: invalid-assignment
+fig.axes = ()  # expect: invalid-assignment

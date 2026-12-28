@@ -25,7 +25,7 @@ def test_ffig() -> None:
     """Test basic plot."""
     fig = FFig(show=SHOW)
     fig.plot()
-    assert len(fig.current_axis._children) == 2, "Simple plot should generate two lines!"  # noqa: SLF001
+    assert len(fig.ax._children) == 2, "Simple plot should generate two lines!"  # noqa: SLF001
     fig.close()
 
 
@@ -33,7 +33,7 @@ def test_ffig_args() -> None:
     """Test basic plot."""
     fig = FFig("l", 2, 1, show=SHOW)
     fig.plot()
-    assert len(fig.current_axis._children) == 2, "Simple plot should generate two lines!"  # noqa: SLF001
+    assert len(fig.ax._children) == 2, "Simple plot should generate two lines!"  # noqa: SLF001
     fig.close()
 
 
@@ -88,7 +88,7 @@ def test_plot_list() -> None:
     """Test plot of a list."""
     with FFig("l", 2, 1, show=SHOW) as fig:
         fig.plot([1, 2, 3], [1, 1, 3])
-        assert len(fig.current_axis._children) == 1, (  # noqa: SLF001
+        assert len(fig.ax._children) == 1, (  # noqa: SLF001
             "Simple plot with list should generate one line!"
         )
 
@@ -97,7 +97,7 @@ def test_plot_lol() -> None:
     """Test plot of a list of lists."""
     with FFig("l", 2, 1, show=SHOW) as fig:
         fig.plot([1, 2, 3], [[1, 1, 3], [1, 2, 1]])
-        assert len(fig.current_axis._children) == 2, (  # noqa: SLF001
+        assert len(fig.ax._children) == 2, (  # noqa: SLF001
             "Simple plot with list should generate two lines!"
         )
 
@@ -106,7 +106,7 @@ def test_plot_lol_arg() -> None:
     """Test plot of a list of lists with additional argument."""
     with FFig("l", 2, 1, show=SHOW) as fig:
         fig.plot([1, 2, 3], [[1, 1, 3], [1, 2, 1]], "--")
-        assert len(fig.current_axis._children) == 2, (  # noqa: SLF001
+        assert len(fig.ax._children) == 2, (  # noqa: SLF001
             "Simple plot with list should generate two lines!"
         )
 
@@ -115,7 +115,7 @@ def test_semilogx() -> None:
     """Test plot with logarithmic x-axis."""
     with FFig(show=SHOW) as fig:
         fig.semilogx(RNG.standard_normal(5))
-        assert len(fig.current_axis._children) == 1, (  # noqa: SLF001
+        assert len(fig.ax._children) == 1, (  # noqa: SLF001
             "Plot with one vector should generate one line!"
         )
 
@@ -124,7 +124,7 @@ def test_semilogy() -> None:
     """Test plot with logarithmic y-axis."""
     with FFig(show=SHOW) as fig:
         fig.semilogy(RNG.standard_normal(5))
-        assert len(fig.current_axis._children) == 1, (  # noqa: SLF001
+        assert len(fig.ax._children) == 1, (  # noqa: SLF001
             "Plot with one vector should generate one line!"
         )
 
@@ -144,12 +144,10 @@ def test_plot_dataframe() -> None:
     )
 
     fig.plot(df)
-    assert len(fig.current_axis._children) == 2, (  # noqa: SLF001
+    assert len(fig.ax._children) == 2, (  # noqa: SLF001
         "Plot with DataFrame of two columns should generate two lines!"
     )
-    assert fig.current_axis.get_xlabel() == "Date", (
-        "xlabel should default to index name for DataFrame!"
-    )
+    assert fig.ax.get_xlabel() == "Date", "xlabel should default to index name for DataFrame!"
     fig.close()
 
 
@@ -160,24 +158,23 @@ def test_dataframe_plot_error_keeps_successful_column_color(method: str) -> None
     with FFig(show=SHOW) as fig:
         with pytest.raises(TypeError):
             getattr(fig, method)(data)
-        (line,) = fig.current_axis.lines
+        (line,) = fig.ax.lines
         assert line.get_label() == "valid"
         np.testing.assert_array_equal(line.get_xydata(), [[1, 1], [2, 2]])
         np.testing.assert_allclose(
             np.asarray(fig.last_color, dtype=float), np.asarray(line.get_color(), dtype=float)
         )
         if method != "plot":
-            assert getattr(fig.current_axis, f"get_{method[-1]}scale")() == "log"
+            assert getattr(fig.ax, f"get_{method[-1]}scale")() == "log"
 
 
-@pytest.mark.parametrize("plot_method", ["bar", "bar_plot"])
-def test_bar_plot_after_scatter(plot_method: str) -> None:
-    """Both bar entry points preserve heights, positions, and colors after scatter."""
+def test_bar_after_scatter() -> None:
+    """Bars preserve heights, positions, and colors after scatter."""
     with FFig(show=SHOW) as fig:
         fig.scatter([1, 2], [2, 1], color="blue")
-        bars = getattr(fig, plot_method)([1, 2, 3], [4, 5, 6], color=["red", "green", "orange"])
-        FigureCanvasAgg(fig.handle_fig).draw()
-        assert len(fig.handle_fig.axes[0].patches) == 3
+        bars = fig.bar([1, 2, 3], [4, 5, 6], color=["red", "green", "orange"])
+        FigureCanvasAgg(fig.figure).draw()
+        assert len(fig.figure.axes[0].patches) == 3
         np.testing.assert_allclose([bar.get_height() for bar in bars], [4, 5, 6])
         np.testing.assert_allclose([bar.get_x() + bar.get_width() / 2 for bar in bars], [1, 2, 3])
         np.testing.assert_allclose(
@@ -190,8 +187,10 @@ def test_pcolor_square() -> None:
     """Test pcolor_square method."""
     with FFig(show=SHOW) as fig:
         data = RNG.random((10, 10))
-        fig.pcolor_square(data)
-        assert fig.handle_surface is not None
+        surface = fig.pcolor_square(data)
+        assert surface in fig.ax.collections
+        assert not fig.ax.axison
+        assert fig.ax.get_aspect() == 1
 
 
 @pytest.mark.parametrize("plot_method", ["plot", "semilogx", "semilogy", "scatter"])
@@ -250,7 +249,7 @@ def test_plot_dataframe_index_name() -> None:
     df.index.name = "MyIndex"
     with FFig(show=SHOW) as fig:
         fig.plot(df)
-        assert fig.current_axis.get_xlabel() == "MyIndex"
+        assert fig.ax.get_xlabel() == "MyIndex"
 
 
 def test_colorbar() -> None:
@@ -274,7 +273,7 @@ def test_watermark(tmp_path: Path) -> None:
     with FFig(show=SHOW) as fig:
         fig.watermark(img_path)
         # Check if figimage was called (it adds to images list)
-        assert len(fig.handle_fig.images) > 0
+        assert len(fig.figure.images) > 0
 
     with FFig(show=SHOW) as fig, pytest.raises(FileNotFoundError):
         fig.watermark("non_existent.png")
@@ -285,7 +284,7 @@ def test_legend_empty_plot() -> None:
     with FFig(show=SHOW) as fig:
         # Should not raise error and not create legend
         fig.legend()
-        assert fig.current_axis.get_legend() is None
+        assert fig.ax.get_legend() is None
 
 
 def test_legend_with_labels() -> None:
@@ -293,11 +292,11 @@ def test_legend_with_labels() -> None:
     with FFig(show=SHOW) as fig:
         fig.plot([1, 2], [3, 4])
         fig.legend(labels=["New Label"])
-        axis = fig.current_axis
+        axis = fig.ax
         assert axis is not None
         legend = axis.get_legend()
         assert legend is not None
-        FigureCanvasAgg(fig.handle_fig).draw()
+        FigureCanvasAgg(fig.figure).draw()
         assert [text.get_text() for text in legend.get_texts()] == ["New Label"]
 
 

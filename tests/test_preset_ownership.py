@@ -28,7 +28,7 @@ def test_explicit_configuration_is_not_merged_with_ambient_files(
     )
 
     with FFig("CUSTOM", presets=config, show=False) as fig:
-        np.testing.assert_allclose(fig.handle_fig.get_size_inches() * 2.54, [6, 10])
+        np.testing.assert_allclose(fig.figure.get_size_inches() * 2.54, [6, 10])
         assert "ambient" not in fig.presets.templates
         assert fig.presets.templates["s"]["height"] == 8
 
@@ -49,7 +49,7 @@ def test_default_construction_ignores_ambient_files(
     Path(filename).write_text(content, encoding="utf-8")
 
     with FFig("S", show=False) as fig:
-        np.testing.assert_allclose(fig.handle_fig.get_size_inches() * 2.54, [10, 8])
+        np.testing.assert_allclose(fig.figure.get_size_inches() * 2.54, [10, 8])
 
 
 def test_constructor_overrides_template_without_mutating_it() -> None:
@@ -64,14 +64,14 @@ def test_constructor_overrides_template_without_mutating_it() -> None:
         FFig("custom", presets=config, width=12, fontsize=8, linewidth=4, show=False) as first,
         FFig("custom", presets=config, height=9, fontfamily="monospace", show=False) as second,
     ):
-        np.testing.assert_allclose(first.handle_fig.get_size_inches() * 2.54, [12, 6])
-        np.testing.assert_allclose(second.handle_fig.get_size_inches() * 2.54, [7, 9])
+        np.testing.assert_allclose(first.figure.get_size_inches() * 2.54, [12, 6])
+        np.testing.assert_allclose(second.figure.get_size_inches() * 2.54, [7, 9])
         assert first.plot([1, 2])[0].get_linewidth() == 4
         assert second.plot([1, 2])[0].get_linewidth() == 2
-        assert first.current_axis.xaxis.label.get_fontsize() == 8
-        assert second.current_axis.xaxis.label.get_fontsize() == 10
-        assert first.current_axis.xaxis.label.get_fontfamily() == ["serif"]
-        assert second.current_axis.xaxis.label.get_fontfamily() == ["monospace"]
+        assert first.ax.xaxis.label.get_fontsize() == 8
+        assert second.ax.xaxis.label.get_fontsize() == 10
+        assert first.ax.xaxis.label.get_fontfamily() == ["serif"]
+        assert second.ax.xaxis.label.get_fontfamily() == ["monospace"]
         assert first.presets is second.presets is config
         assert config.templates["custom"] == {
             "width": 7,

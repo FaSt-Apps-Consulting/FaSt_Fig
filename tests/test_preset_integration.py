@@ -1,7 +1,6 @@
 # Copyright (c) 2026 Fabian Stutzki
 """Exercise constructor configuration and registration through the public API."""
 
-from importlib import import_module
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -10,21 +9,18 @@ from matplotlib.figure import Figure
 
 import fast_fig
 from fast_fig import FFig, FigPresets
+from fast_fig.fig_presets import generate_file
 
 
-@pytest.mark.parametrize("module_name", ["fast_fig.fig_presets", "fast_fig.presets"])
-def test_public_preset_modules_load_configuration_for_figures(
-    module_name: str, tmp_path: Path
-) -> None:
-    """Both public module paths produce configuration accepted by FFig."""
-    module = import_module(module_name)
+def test_generated_presets_load_for_figures(tmp_path: Path) -> None:
+    """A generated file produces configuration accepted by FFig."""
     path = tmp_path / "presets.json"
-    module.generate_file(path)
+    generate_file(path)
 
-    presets = module.FigPresets.from_json(path)
+    presets = FigPresets.from_json(path)
 
     with FFig("s", presets=presets, show=False) as fig:
-        assert fig.handle_fig.get_figwidth() == pytest.approx(10 / 2.54)
+        assert fig.figure.get_figwidth() == pytest.approx(10 / 2.54)
 
 
 @pytest.mark.parametrize(
@@ -85,7 +81,7 @@ def test_constructor_failure_deregisters_only_its_own_figure(
             with pytest.raises(pytest.fail.Exception, match="native subplot setup failed"):
                 FFig(show=False)
             assert plt.get_fignums() == before
-            assert plt.fignum_exists(existing.handle_fig.number)
+            assert plt.fignum_exists(existing.figure.number)
         finally:
             for number in set(plt.get_fignums()) - set(before):
                 plt.close(number)

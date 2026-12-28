@@ -56,9 +56,9 @@ def test_colorbar_recovers_surface_when_returning_to_subplot() -> None:
     """The latest explicit surface on another subplot cannot hide the selected one."""
     with FFig(ncols=2, show=False) as fig:
         left = fig.pcolor(DATA)
-        fig.subplot(1)
+        fig.set_current_axis(1)
         fig.pcolor([[10, 20], [30, 40]])
-        fig.subplot(0)
+        fig.set_current_axis(0)
 
         assert fig.colorbar().mappable is left
 
@@ -88,8 +88,8 @@ def test_explicit_raw_mappable_overrides_history_with_cax(*, positional: bool) -
     """A raw artist can be selected without replacing the tracked default."""
     with FFig(ncols=2, show=False) as fig:
         tracked = fig.pcolor(DATA)
-        raw = fig.current_axis.imshow(DATA)
-        cax = fig.handle_fig.axes[1]
+        raw = fig.ax.imshow(DATA)
+        cax = fig.figure.axes[1]
 
         bar = fig.colorbar(cax, mappable=raw) if positional else fig.colorbar(cax=cax, mappable=raw)
 
@@ -134,9 +134,9 @@ def test_explicit_invalid_source_never_adds_colorbar_axes(
 ) -> None:
     """Reject invalid explicit sources rather than silently using a valid fallback."""
     with FFig(ncols=2, show=False) as fig:
-        fig.pcolor(DATA)
-        axis = fig.current_axis
-        sibling = fig.handle_fig.axes[1]
+        original = fig.pcolor(DATA)
+        axis = fig.ax
+        sibling = fig.figure.axes[1]
         match state:
             case "other_subplot":
                 source = sibling.imshow(DATA)
@@ -156,14 +156,14 @@ def test_explicit_invalid_source_never_adds_colorbar_axes(
                 (source,) = axis.plot([1, 2])
             case unreachable:
                 assert_never(unreachable)
-        axes = fig.handle_fig.axes
+        axes = fig.figure.axes
 
         with pytest.raises(ValueError, match="live mappable"):
             fig.colorbar(mappable=source)
 
-        assert fig.handle_fig.axes == axes
+        assert fig.figure.axes == axes
         if state == "moved":
-            assert fig.colorbar().mappable is fig.handle_surface
+            assert fig.colorbar().mappable is original
 
 
 def test_removed_mappable_and_rebuilt_axis_are_collectable() -> None:
@@ -178,7 +178,7 @@ def test_removed_mappable_and_rebuilt_axis_are_collectable() -> None:
 
         fig.imshow(DATA)
         bar_ref = ref(fig.colorbar())
-        axis_ref = ref(fig.current_axis)
+        axis_ref = ref(fig.ax)
         assert fig.clear() is None
         gc.collect()
 

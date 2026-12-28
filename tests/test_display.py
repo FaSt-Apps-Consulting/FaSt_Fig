@@ -56,7 +56,7 @@ def test_window_backends_display_only_the_owned_figure(
     with FFig() as shown, FFig() as other, patch("matplotlib.pyplot.show") as show:
         opened = []
         for fig in (shown, other):
-            canvas = fig.handle_fig.canvas
+            canvas = fig.figure.canvas
             monkeypatch.setattr(canvas, "required_interactive_framework", "tk", raising=False)
             monkeypatch.setattr(canvas.manager, "show", lambda fig=fig: opened.append(fig))
         if closed:

@@ -110,14 +110,14 @@ def test_save_draws_owned_figure_without_drawing_active_figure(
         saved.plot([1, 2, 3])
         active.plot([3, 2, 1])
         drawn = []
-        saved.handle_fig.canvas.mpl_connect("draw_event", lambda _: drawn.append("saved"))
-        active.handle_fig.canvas.mpl_connect("draw_event", lambda _: drawn.append("active"))
+        saved.figure.canvas.mpl_connect("draw_event", lambda _: drawn.append("saved"))
+        active.figure.canvas.mpl_connect("draw_event", lambda _: drawn.append("active"))
 
         paths = saved.save(tmp_path / "owned.png" if write_file else None, dpi=40)
 
         assert "saved" in drawn
         assert "active" not in drawn
-        assert plt.gcf() is active.handle_fig
+        assert plt.gcf() is active.figure
         assert paths == ([tmp_path / "owned.png"] if write_file else [])
 
 

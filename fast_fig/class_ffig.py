@@ -29,11 +29,11 @@ with FFig("l", nrows=2, sharex=True) as fig:  # Large template, 2 rows sharing x
     fig.save("plot.png", "pdf")  # Save as PNG and PDF
 ```
 
-The following handlers provide direct access to matplotlib functionality:
-- fig.current_axis: Current axes instance
-- fig.handle_plot: Current plot instance
-- fig.handle_axis: All axes instances
-- fig.handle_fig: Figure instance
+The following attributes provide direct access to matplotlib functionality:
+- fig.ax: Axes used by plotting calls
+- fig.axes: All subplots in row-wise order
+- fig.lines: Lines of the latest line plot on fig.ax
+- fig.figure: Figure instance
 
 @author: fstutzki
 """
@@ -48,7 +48,7 @@ __email__ = "fast@fast-apps.de"
 import logging
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, Unpack
+from typing import TYPE_CHECKING, Final, Self, Unpack
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -61,6 +61,7 @@ from ._export import export_figure
 from ._grid import SubplotGrid
 from ._legends import LegendHandle, relabel
 from ._limits import set_limits
+from ._migration import removal_message
 from ._options import (
     template_overrides,
     validate_figure_options,
@@ -79,19 +80,18 @@ if TYPE_CHECKING:
 
     from matplotlib.axes import Axes
     from matplotlib.cm import ScalarMappable
-    from matplotlib.collections import PathCollection, PolyCollection, QuadMesh
+    from matplotlib.collections import PolyCollection, QuadMesh
     from matplotlib.colorbar import Colorbar
     from matplotlib.colors import Colormap, Normalize
-    from matplotlib.container import BarContainer
-    from matplotlib.contour import QuadContourSet
     from matplotlib.figure import Figure
     from matplotlib.lines import Line2D
 
     from ._colors import PlotResult, _PlotMethod
-    from ._grid import AxisGrid
     from ._options import FigureOptions, GridOptions, WatermarkOptions
     from ._plot_input import LineInput, LineOption, NormalizedPlot
 
+
+_LOGGER: Final = logging.getLogger(__name__)
 
 type _SurfaceOption = DataLike | Colormap | Normalize | None
 
@@ -114,8 +114,6 @@ class FFig:
 
     @author: fstutzki
     """
-
-    handle_fig: Figure
 
     def __enter__(self) -> Self:
         """Enter the context manager.
@@ -151,7 +149,7 @@ class FFig:
     def __repr__(self: FFig) -> str:
         """Return a string representation of the FFig instance."""
         return (
-            f"FFig(template='{self.template}', nrows={self._grid.nrows}, "
+            f"FFig(template='{self._template}', nrows={self._grid.nrows}, "
             f"ncols={self._grid.ncols}, index={self._grid.index})"
         )
 
@@ -231,7 +229,7 @@ class FFig:
         if not isinstance(template, str):
             msg = f"template must be a string, got {template!r}"
             raise TypeError(msg)
-        self.template = template.lower()
+        self._template = template.lower()
 
         config = kwargs.get("presets")
         if config is None:
@@ -244,15 +242,14 @@ class FFig:
             raise TypeError(msg)
         self._presets = config
         templates = config.templates
-        if self.template not in templates:
+        if self._template not in templates:
             available = ", ".join(sorted(templates))
             msg = f"Unknown template {template!r}; available templates: {available}"
             raise ValueError(msg)
-        settings = resolve_template(templates[self.template], template_overrides(kwargs))
+        settings = resolve_template(templates[self._template], template_overrides(kwargs))
 
         colormap = kwargs.get("colormap")
 
-        self.logger = logging.getLogger(self.__class__.__name__)
         self._style = mpl.RcParams(
             {
                 "font.size": settings.fontsize,
@@ -269,18 +266,12 @@ class FFig:
         self._show = kwargs.get("show", True)
         # A figure that is not displayed by default must never stall a batch run.
         self._block = self._show and kwargs.get("block", False)
-        self.handle_bar: BarContainer | None = None
-        self.handle_plot: list[Line2D] | None = None
-        self.handle_surface: QuadMesh | QuadContourSet | PathCollection | None = None
-        self.linewidth = settings.linewidth
 
         with ExitStack() as rollback:
             with mpl.rc_context(self._style):
-                self.handle_fig = plt.figure(
-                    figsize=(settings.width / 2.54, settings.height / 2.54)
-                )
-                rollback.callback(plt.close, self.handle_fig)
-            self._grid = SubplotGrid(self.handle_fig)
+                self._figure = plt.figure(figsize=(settings.width / 2.54, settings.height / 2.54))
+                rollback.callback(plt.close, self.figure)
+            self._grid = SubplotGrid(self.figure)
             self.subplot(
                 nrows=nrows,
                 ncols=ncols,
@@ -299,25 +290,27 @@ class FFig:
 
     def __getattr__(self: FFig, item: str):  # noqa: ANN204
         """Forward axes, then figure attributes; use native handles for static typing."""
+        if (message := removal_message(item)) is not None:
+            raise AttributeError(message)
         # copy and pickle probe instances whose handles do not exist yet.
-        if not {"_grid", "handle_fig"} <= vars(self).keys():
+        if not {"_grid", "_figure"} <= vars(self).keys():
             msg = f"{type(self).__name__!r} object has no attribute {item!r}"
             raise AttributeError(msg)
 
-        # Check attributes of current_axis
-        if hasattr(self.current_axis, item):
-            attribute = getattr(self.current_axis, item)
+        # Check attributes of ax
+        if hasattr(self.ax, item):
+            attribute = getattr(self.ax, item)
             if callable(attribute):
                 tracks_plot = item in AXES_PLOT_METHODS
                 if tracks_plot:
-                    attribute = self._color_manager.track_plot(self.current_axis, attribute)
+                    attribute = self._color_manager.track_plot(self.ax, attribute)
                 if tracks_plot or item in AXES_STYLE_METHODS:
                     attribute = scoped(attribute, self._style)
             return attribute
 
-        # Check attributes of handle_fig
-        if hasattr(self.handle_fig, item):
-            attribute = getattr(self.handle_fig, item)
+        # Check attributes of figure
+        if hasattr(self.figure, item):
+            attribute = getattr(self.figure, item)
             if callable(attribute) and item in FIGURE_STYLE_METHODS:
                 return scoped(attribute, self._style)
             return attribute
@@ -325,35 +318,65 @@ class FFig:
         msg = f"'{item}' cannot be processed as axis or figure property.'"
         raise AttributeError(msg)
 
+    def __setattr__(self, name: str, value: object) -> None:
+        """Reject names that would otherwise be stored without any effect."""
+        if not name.startswith("_") and not hasattr(type(self), name):
+            message = removal_message(name)
+            if message is None:
+                hint = f"; use set_{name}(...)" if hasattr(self.ax, f"set_{name}") else ""
+                message = f"FFig has no attribute {name!r} to set{hint}"
+            raise AttributeError(message)
+        super().__setattr__(name, value)
+
+    def __dir__(self) -> list[str]:
+        """Include forwarded Matplotlib names for interactive completion."""
+        forwarded = {*dir(self.ax), *dir(self.figure)}
+        return sorted({*super().__dir__(), *(name for name in forwarded if name[0] != "_")})
+
     @property
-    def current_axis(self) -> Axes:
+    def template(self) -> str:
+        """Return the lowercase name of the template used for this figure."""
+        return self._template
+
+    @property
+    def figure(self) -> Figure:
+        """Return the native figure."""
+        return self._figure
+
+    @property
+    def ax(self) -> Axes:
         """Return the axes used by subsequent plotting and styling calls."""
         return self._grid.current
 
-    @current_axis.setter
-    def current_axis(self, axis: Axes) -> None:
+    @ax.setter
+    def ax(self, axis: Axes) -> None:
         """Draw on other axes of this figure, such as those returned by twinx()."""
         self._grid.current = axis
 
     @property
-    def handle_axis(self) -> AxisGrid:
-        """Return the managed subplots in Matplotlib's native grid shape."""
-        return self._grid.layout
+    def axes(self) -> tuple[Axes, ...]:
+        """Return all subplots in the order used by set_current_axis()."""
+        return self._grid.axes
 
     @property
-    def subplot_nrows(self) -> int:
+    def nrows(self) -> int:
         """Return the number of subplot rows."""
         return self._grid.nrows
 
     @property
-    def subplot_ncols(self) -> int:
+    def ncols(self) -> int:
         """Return the number of subplot columns."""
         return self._grid.ncols
 
     @property
-    def subplot_index(self) -> int:
+    def index(self) -> int:
         """Return the zero-based, row-wise index of the selected subplot."""
         return self._grid.index
+
+    @property
+    def lines(self) -> list[Line2D]:
+        """Return the remaining lines of the latest line plot on the current axes."""
+        return self._color_manager.latest_lines(self.ax)
 
     @property
     def title(self) -> str | None:
@@ -379,10 +402,10 @@ class FFig:
     @property
     def last_color(self) -> npt.ArrayLike:
         """Return the last primary dataset color on the currently selected subplot."""
-        if self.current_axis not in self.handle_fig.axes:
+        if self.ax not in self.figure.axes:
             msg = "No plot exists yet to get color on this subplot"
             raise ValueError(msg)
-        return self._color_manager.last_color(self.current_axis)
+        return self._color_manager.last_color(self.ax)
 
     def set_current_axis(self: FFig, index: int | None = None) -> None:
         """Select the existing subplot used by subsequent plotting and styling calls.
@@ -424,18 +447,15 @@ class FFig:
         sharex: bool | Literal["none", "all", "row", "col"] = False,
         sharey: bool | Literal["none", "all", "row", "col"] = False,
     ) -> None:
-        """Set or create subplot configuration and select current axis.
+        """Create a new subplot grid and select one of its subplots.
 
-        This method can be used in three ways:
-        1. Select an existing subplot by index subplot(2), but you may also use next_axis()
-        2. Create a new subplot grid with subplot(1,3)
-        3. Create a new subplot grid with specific index with subplot(1,3,2)
+        This clears existing plots. Use set_current_axis() or next_axis() to
+        select a subplot of the current grid.
 
         Parameters
         ----------
         *args : int
             Positional arguments can be:
-            - Single int: subplot index to select
             - Two ints: (nrows, ncols) for new grid
             - Three ints: (nrows, ncols, index) for new grid with selection
         nrows : int | None, optional
@@ -457,8 +477,6 @@ class FFig:
 
         Examples
         --------
-        >>> fig.subplot(0)  # Select first subplot
-        >>> fig.subplot()  # Select next subplot
         >>> fig.subplot(2, 2)  # Create 2x2 grid
         >>> fig.subplot(2, 2, 1)  # Create 2x2 grid and select index 1
         >>> fig.subplot(nrows=2, ncols=2, sharex=True)  # 2x2 grid sharing x-axis
@@ -472,9 +490,7 @@ class FFig:
           'row' shares within rows, 'col' shares within columns
 
         """
-        if len(args) == 1:
-            index = args[0]
-        elif len(args) == 2:  # noqa: PLR2004
+        if len(args) == 2:  # noqa: PLR2004
             nrows, ncols = args
         elif len(args) == 3:  # noqa: PLR2004
             nrows, ncols, index = args
@@ -483,8 +499,10 @@ class FFig:
             raise ValueError(msg)
 
         if nrows is None and ncols is None:
-            self.set_current_axis(index=index)
-            return
+            wanted = args[0] if args else index
+            replacement = "next_axis()" if wanted is None else f"set_current_axis({wanted!r})"
+            msg = f"subplot() creates a new grid; use {replacement} to select a subplot"
+            raise TypeError(msg)
 
         dimensions = (1 if nrows is None else nrows, 1 if ncols is None else ncols)
         options: GridOptions = {
@@ -500,7 +518,7 @@ class FFig:
                 dimensions,
                 options,
                 cycle=self._color_manager.configured_cycle,
-                clear_figure=self.handle_fig.clf,
+                clear_figure=self.figure.clf,
             )
 
     @contextmanager
@@ -508,58 +526,14 @@ class FFig:
         """Style a grid replacement, then reset the state derived from the old axes."""
         with mpl.rc_context(self._style):
             yield
-            self._reset_plot_handles()
             self._color_manager.reset()
             self._color_manager.apply(self._grid.axes)
             if self._title is not None:
                 self._apply_title(self._title)
 
-    @with_style
-    def bar_plot(self: FFig, *args: DataLike, **kwargs: DataLike) -> BarContainer:
-        """Create a bar plot.
-
-        Parameters
-        ----------
-        *args : DataLike
-            Arguments passed to matplotlib's bar. Common usage:
-            - x : array-like
-                The x coordinates of the bars
-            - height : array-like
-                The height of the bars
-            - width : float or array-like, optional
-                The width(s) of the bars, default 0.8
-        **kwargs : DataLike
-            Additional keyword arguments passed to bar. Common ones:
-            - color : color or list of colors
-                The colors of the bars
-            - alpha : float
-                Transparency, between 0 (transparent) and 1 (opaque)
-            - align : {'center', 'edge'}, default 'center'
-                Alignment of the bars to the x coordinates
-            - label : str
-                Label for the legend
-            - bottom : array-like, optional
-                The y coordinates of the bottom edges of the bars
-
-        Returns
-        -------
-        matplotlib.container.BarContainer
-            Container with all the bars and optionally errorbars
-
-        Examples
-        --------
-        >>> fig.bar_plot([1, 2, 3], [4, 5, 6])  # Simple bar plot
-        >>> fig.bar_plot([1, 2, 3], [4, 5, 6], width=0.5, color='red')  # Customized bars
-        >>> fig.bar_plot([1, 2], [4, 5], yerr=[0.5, 0.5])  # With error bars
-        >>> fig.bar_plot([1, 2], [4, 5], bottom=[1, 1])  # Stacked bars
-
-        """
-        self.handle_bar = self._track_native_plot(self.current_axis.bar)(*args, **kwargs)
-        return self.handle_bar
-
     def _track_native_plot[T: PlotResult](self, method: _PlotMethod[..., T]) -> Callable[..., T]:
         """Retain artist types at the boundary for open Matplotlib arguments."""
-        return self._color_manager.track_plot(self.current_axis, method)
+        return self._color_manager.track_plot(self.ax, method)
 
     @with_style
     def plot(
@@ -591,7 +565,7 @@ class FFig:
             List of line objects representing the plotted data
 
         """
-        return self._plot_lines(self.current_axis.plot, normalize_plot_input(args, kwargs))
+        return self._plot_lines(self.ax.plot, normalize_plot_input(args, kwargs))
 
     @with_style
     def semilogx(
@@ -619,7 +593,7 @@ class FFig:
         >>> fig.semilogx([1, 10, 100], [1, 2, 3])
 
         """
-        return self._plot_lines(self.current_axis.semilogx, normalize_plot_input(args, kwargs))
+        return self._plot_lines(self.ax.semilogx, normalize_plot_input(args, kwargs))
 
     @with_style
     def semilogy(
@@ -647,12 +621,12 @@ class FFig:
         >>> fig.semilogy([1, 2, 3], [1, 10, 100])
 
         """
-        return self._plot_lines(self.current_axis.semilogy, normalize_plot_input(args, kwargs))
+        return self._plot_lines(self.ax.semilogy, normalize_plot_input(args, kwargs))
 
     @with_style
     def loglog(self, *args: LineInput, **kwargs: LineOption) -> list[Line2D]:
         """Create a line plot with two logarithmic axes; accepts the same input as plot()."""
-        return self._plot_lines(self.current_axis.loglog, normalize_plot_input(args, kwargs))
+        return self._plot_lines(self.ax.loglog, normalize_plot_input(args, kwargs))
 
     @with_style
     def step(self, *args: LineInput, **kwargs: LineOption) -> list[Line2D]:
@@ -666,7 +640,7 @@ class FFig:
         >>> fig.step([1, 3, 2], where="mid")
 
         """
-        return self._plot_lines(self.current_axis.step, normalize_step_input(args, kwargs))
+        return self._plot_lines(self.ax.step, normalize_step_input(args, kwargs))
 
     def _plot_lines(
         self,
@@ -674,13 +648,13 @@ class FFig:
         normalized: NormalizedPlot,
     ) -> list[Line2D]:
         calls, xlabel = normalized
-        tracked = self._color_manager.track_plot(self.current_axis, method)
+        tracked = self._color_manager.track_plot(self.ax, method)
         lines: list[Line2D] = []
         for native_args, native_options in calls:
             lines.extend(tracked(*native_args, **native_options))
         if xlabel is not None:
             self.set_xlabel(xlabel)
-        self.handle_plot = lines
+        self._color_manager.record_lines(self.ax, lines)
         return lines
 
     @with_style
@@ -730,7 +704,7 @@ class FFig:
                 color = self.last_color
             except ValueError:
                 color = self.get_next_color()
-        return self._track_native_plot(self.current_axis.fill_between)(
+        return self._track_native_plot(self.ax.fill_between)(
             *args,
             color=color,
             alpha=alpha,
@@ -750,7 +724,7 @@ class FFig:
             Next color specification from Matplotlib's line cycle
 
         """
-        return self._color_manager.get_next_color(self.current_axis)
+        return self._color_manager.get_next_color(self.ax)
 
     @with_style
     def pcolor(
@@ -790,8 +764,7 @@ class FFig:
         >>> fig.colorbar()  # Add a colorbar
 
         """
-        self.handle_surface = self._track_native_plot(self.current_axis.pcolormesh)(*args, **kwargs)
-        return self.handle_surface
+        return self._track_native_plot(self.ax.pcolormesh)(*args, **kwargs)
 
     @with_style
     def pcolor_log(
@@ -836,10 +809,7 @@ class FFig:
         """
         kwargs.pop("norm", None)
         norm = mpl.colors.LogNorm(vmin=vmin, vmax=vmax)
-        self.handle_surface = self._track_native_plot(self.current_axis.pcolormesh)(
-            *args, norm=norm, **kwargs
-        )
-        return self.handle_surface
+        return self._track_native_plot(self.ax.pcolormesh)(*args, norm=norm, **kwargs)
 
     @with_style
     def pcolor_square(
@@ -877,94 +847,12 @@ class FFig:
         >>> fig.colorbar()  # Optionally add a colorbar
 
         """
-        self.handle_surface = self._track_native_plot(self.current_axis.pcolormesh)(*args, **kwargs)
-        self.current_axis.axis("off")
-        self.current_axis.set_aspect("equal")
-        self.current_axis.xaxis.set_ticks([])
-        self.current_axis.yaxis.set_ticks([])
-        return self.handle_surface
-
-    @with_style
-    def contour(
-        self: FFig,
-        *args: DataLike,
-        **kwargs: _SurfaceOption,
-    ) -> QuadContourSet:
-        """Create a 2D contour plot.
-
-        Parameters
-        ----------
-        *args : DataLike
-            Arguments passed to matplotlib's contour. Common usage:
-            - Z : array-like
-                The height values over which the contour is drawn
-            - levels : int or array-like, optional
-                Number of contour levels or list of levels
-        **kwargs : DataLike
-            Keyword arguments passed to matplotlib's contour. Common ones:
-            - colors : color string or sequence of colors
-            - alpha : float
-            - linestyles : string or tuple
-
-        Returns
-        -------
-        mpl.contour.QuadContourSet
-            The contour plot object
-
-        Example
-        -------
-        >>> x, y = np.meshgrid(np.linspace(-2, 2, 100), np.linspace(-2, 2, 100))
-        >>> z = np.exp(-(x**2 + y**2))
-        >>> fig.contour(z, levels=[0.2, 0.5, 0.8], colors='black')
-
-        """
-        self.handle_surface = self._track_native_plot(self.current_axis.contour)(*args, **kwargs)
-        return self.handle_surface
-
-    @with_style
-    def scatter(
-        self: FFig,
-        *args: DataLike,
-        **kwargs: _SurfaceOption,
-    ) -> PathCollection:
-        """Create a scatter plot.
-
-        Parameters
-        ----------
-        *args : DataLike
-            Arguments passed to matplotlib's scatter. Common usage:
-            - x, y : array-like
-                The data positions
-            - s : float | array-like, optional
-                The marker size in points**2
-            - c : color or array-like, optional
-                The marker colors
-        **kwargs : DataLike
-            Keyword arguments passed to matplotlib's scatter. Common ones:
-            - alpha : float
-                The alpha blending value, between 0 (transparent) and 1 (opaque)
-            - marker : str
-                The marker style
-            - cmap : str or Colormap
-                A colormap for coloring the markers
-            - label : str
-                Label for the legend
-
-        Returns
-        -------
-        mpl.collections.PathCollection
-            The scatter plot collection
-
-        Example
-        -------
-        >>> x = np.random.rand(50)
-        >>> y = np.random.rand(50)
-        >>> colors = np.random.rand(50)
-        >>> fig.scatter(x, y, c=colors, s=500*colors, alpha=0.5, cmap='viridis')
-
-        """
-        self.handle_surface = self._track_native_plot(self.current_axis.scatter)(*args, **kwargs)
-        return self.handle_surface
+        surface = self._track_native_plot(self.ax.pcolormesh)(*args, **kwargs)
+        self.ax.axis("off")
+        self.ax.set_aspect("equal")
+        self.ax.xaxis.set_ticks([])
+        self.ax.yaxis.set_ticks([])
+        return surface
 
     @with_style
     def colorbar(
@@ -1010,16 +898,16 @@ class FFig:
         >>> fig.colorbar(label='Values')
 
         """
-        axis = self.current_axis
+        axis = self.ax
         source = (
             self._color_manager.resolve_mappable(axis, mappable)
-            if axis in self.handle_fig.axes
+            if axis in self.figure.axes
             else None
         )
         if source is None:
             msg = "No live mappable is available on the current subplot for a colorbar"
             raise ValueError(msg)
-        colorbar = self.handle_fig.colorbar(
+        colorbar = self.figure.colorbar(
             source, cax=cax, ax=axis, use_gridspec=use_gridspec, **kwargs
         )
         if cax is None:
@@ -1055,7 +943,7 @@ class FFig:
         >>> fig.grid(alpha=0.3, linestyle='--')
 
         """
-        self.current_axis.grid(visible, which, axis, color=color, alpha=alpha, **kwargs)
+        self.ax.grid(visible, which, axis, color=color, alpha=alpha, **kwargs)
 
     def set_xlim(self: FFig, xmin: npt.ArrayLike = np.inf, xmax: float = -np.inf) -> None:
         """Set finite x bounds or tightly fit current data when called without bounds.
@@ -1066,7 +954,7 @@ class FFig:
         inversion, and enables x autoscaling with zero margin. Configure padding
         afterward with ``margins(x=...)``. Invalid bounds raise TypeError or ValueError.
         """
-        set_limits(self.current_axis, "x", (xmin, xmax))
+        set_limits(self.ax, "x", (xmin, xmax))
 
     def set_ylim(self: FFig, ymin: npt.ArrayLike = np.inf, ymax: float = -np.inf) -> None:
         """Set finite y bounds or tightly fit current data when called without bounds.
@@ -1076,7 +964,7 @@ class FFig:
         Empty data preserve the view; constant data use Matplotlib's nonsingular
         expansion. Invalid bounds raise TypeError or ValueError.
         """
-        set_limits(self.current_axis, "y", (ymin, ymax))
+        set_limits(self.ax, "y", (ymin, ymax))
 
     @with_style
     def legend(
@@ -1102,13 +990,13 @@ class FFig:
         if args or "handles" in kwargs:
             if labels is not None:
                 kwargs["labels"] = [labels] if isinstance(labels, str) else labels
-            self.current_axis.legend(*args, **kwargs)
+            self.ax.legend(*args, **kwargs)
             return
         if labels is not None:
-            relabel(self.current_axis, labels)
+            relabel(self.ax, labels)
         if self.legend_count():
-            self.current_axis.legend(**kwargs)
-        elif (legend := self.current_axis.get_legend()) is not None:
+            self.ax.legend(**kwargs)
+        elif (legend := self.ax.get_legend()) is not None:
             legend.remove()
 
     def legend_entries(self) -> tuple[list[LegendHandle], list[str]]:
@@ -1122,7 +1010,7 @@ class FFig:
             - List of strings representing labels
 
         """
-        handles, labels = self.current_axis.get_legend_handles_labels()
+        handles, labels = self.ax.get_legend_handles_labels()
         # The native list includes containers despite Matplotlib's Artist-only stub.
         return list(handles), labels
 
@@ -1185,7 +1073,7 @@ class FFig:
     def _apply_title(self, title: str) -> None:
         """Title the only axis, or the whole figure when it has several subplots."""
         if len(self._grid.axes) > 1:
-            self.handle_fig.suptitle(title)
+            self.figure.suptitle(title)
         else:
             self._grid.axes[0].set_title(title)
 
@@ -1207,9 +1095,9 @@ class FFig:
 
         """
         try:
-            self.handle_fig.tight_layout()
+            self.figure.tight_layout()
         except (ValueError, TypeError):
-            self.logger.exception("set_parameters(): Tight layout cannot be set!")
+            _LOGGER.exception("set_parameters(): Tight layout cannot be set!")
 
         self._grid.apply_spacing()
 
@@ -1248,7 +1136,7 @@ class FFig:
         img_path = Path(img)
         if img_path.is_file():
             img_array = plt.imread(img_path)
-            self.handle_fig.figimage(img_array, xpos, ypos, alpha=alpha, zorder=zorder, **kwargs)
+            self.figure.figimage(img_array, xpos, ypos, alpha=alpha, zorder=zorder, **kwargs)
         else:
             msg = f"Watermark image not found: {img_path}"
             raise FileNotFoundError(msg)
@@ -1277,7 +1165,7 @@ class FFig:
         """
         block = self._resolve_block(block)
         self.set_parameters()
-        show_figure(self.handle_fig, block=block)
+        show_figure(self.figure, block=block)
 
     def _resolve_block(self, block: bool | None) -> bool:  # noqa: FBT001
         """Validate a per-call override, or inherit the figure's default."""
@@ -1358,40 +1246,21 @@ class FFig:
         saved_files: list[Path] = []
         if filename:
             saved_files = export_figure(
-                self.handle_fig, filename, args, transparent=transparent, savefig_options=kwargs
+                self.figure, filename, args, transparent=transparent, savefig_options=kwargs
             )
 
-        self.handle_fig.canvas.draw()
+        self.figure.canvas.draw()
         if display:
-            show_figure(self.handle_fig, block=block)
+            show_figure(self.figure, block=block)
 
         return saved_files
-
-    def _reset_plot_handles(self, axis: Axes | None = None) -> None:
-        """Discard handles cleared from one axis, or all handles when rebuilding the grid."""
-        if axis is None or (
-            self.handle_plot is not None
-            and all(line.axes is None or line.axes is axis for line in self.handle_plot)
-        ):
-            self.handle_plot = None
-        if axis is None or (
-            self.handle_bar is not None
-            and all(patch.axes is None or patch.axes is axis for patch in self.handle_bar.patches)
-        ):
-            self.handle_bar = None
-        if axis is None or (
-            self.handle_surface is not None
-            and (self.handle_surface.axes is None or self.handle_surface.axes is axis)
-        ):
-            self.handle_surface = None
 
     @with_style
     def cla(self) -> None:
         """Clear only the current subplot, discard its handles, and restart its cycle."""
-        axis = self.current_axis
+        axis = self.ax
         self._grid.remove_colorbars(axis)
         axis.cla()
-        self._reset_plot_handles(axis)
         self._color_manager.reset_axis(axis)
         if self._title is not None and self._grid.axes == (axis,):
             self._apply_title(self._title)
@@ -1424,7 +1293,7 @@ class FFig:
         with self._replacing_grid():
             self._grid.rebuild(
                 cycle=self._color_manager.configured_cycle,
-                clear_figure=lambda: self.handle_fig.clf(*args, **kwargs),
+                clear_figure=lambda: self.figure.clf(*args, **kwargs),
             )
 
     def close(self: FFig) -> None:
@@ -1442,7 +1311,7 @@ class FFig:
         >>> fig.close()  # Clean up when done
 
         """
-        plt.close(self.handle_fig)
+        plt.close(self.figure)
 
 
 # %%

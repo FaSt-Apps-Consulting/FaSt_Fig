@@ -86,7 +86,6 @@ def test_last_color_multiple_lines() -> None:
         ("scatter", ([1, 2], [3, 4]), {"c": ["green", "red"]}),
         ("bar", ([1, 2], [3, 4]), {"color": ["green", "red"]}),
         ("barh", ([1, 2], [3, 4]), {"color": ["green", "red"]}),
-        ("bar_plot", ([1, 2], [3, 4]), {"color": ["green", "red"]}),
         ("hist", ([1, 1, 2, 3],), {"bins": 2, "color": "red"}),
         ("hist", ([1, 1, 2, 3],), {"bins": 2, "color": "red", "histtype": "step"}),
         ("stairs", ([1, 2], [0, 1, 2]), {"color": "red"}),
@@ -156,7 +155,7 @@ def test_last_color_image_pixels(channels: int) -> None:
         np.testing.assert_allclose(np.asarray(fig.last_color, dtype=float), expected)
 
 
-@pytest.mark.parametrize("plot_method", ["bar", "barh", "bar_plot", "scatter"])
+@pytest.mark.parametrize("plot_method", ["bar", "barh", "scatter"])
 def test_last_color_hollow_artists(plot_method: str) -> None:
     """Use edge colors when markers or patches have no face color."""
     with FFig(show=SHOW) as fig:
@@ -167,12 +166,12 @@ def test_last_color_hollow_artists(plot_method: str) -> None:
 def test_last_color_across_subplots() -> None:
     """Selecting a subplot restores the color of its own last dataset."""
     with FFig(nrows=2, show=SHOW) as fig:
-        fig.bar_plot([1, 2], [3, 4], color="red")
+        fig.bar([1, 2], [3, 4], color="red")
         fig.next_axis()
         fig.hist([1, 2, 3], color="green")
-        fig.subplot(0)
+        fig.set_current_axis(0)
         np.testing.assert_allclose(np.asarray(fig.last_color, dtype=float), to_rgba("red"))
-        fig.subplot(1)
+        fig.set_current_axis(1)
         np.testing.assert_allclose(np.asarray(fig.last_color, dtype=float), to_rgba("green"))
 
 

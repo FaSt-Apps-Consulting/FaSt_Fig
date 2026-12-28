@@ -48,7 +48,7 @@ def test_plot_with_only_named_data_does_not_draw_the_sample() -> None:
     expected = Figure().subplots().plot(data=data)
     with FFig(show=False) as fig:
         assert fig.plot(data=data) == expected == []
-        assert not fig.current_axis.lines
+        assert not fig.ax.lines
 
 
 def test_plot_rejects_legacy_keyword_vector_with_positional_guidance() -> None:
@@ -56,7 +56,7 @@ def test_plot_rejects_legacy_keyword_vector_with_positional_guidance() -> None:
     with FFig(show=False) as fig:
         with pytest.raises(TypeError, match="positional"):
             fig.plot(data=[2, 4, 8])
-        assert not fig.current_axis.lines
+        assert not fig.ax.lines
 
 
 @pytest.mark.parametrize(
@@ -77,7 +77,7 @@ def test_semilog_matches_native_data_and_scale(
 
         np.testing.assert_array_equal(line.get_xydata(), expected.get_xydata())
         assert fig.last_color == expected.get_color() == "m"
-        axis = getattr(fig.current_axis, f"{dimension}axis")
+        axis = getattr(fig.ax, f"{dimension}axis")
         native_axis = getattr(native, f"{dimension}axis")
         assert axis.get_scale() == native_axis.get_scale() == "log"
         np.testing.assert_allclose(
@@ -100,7 +100,7 @@ def test_semilog_rejects_invalid_scale_options_like_native(
     with FFig(show=False) as fig:
         with pytest.raises(ValueError, match=f"^{escape(str(expected.value))}$"):
             getattr(fig, method)(*args, **options)
-        assert not fig.current_axis.lines
+        assert not fig.ax.lines
 
 
 @pytest.mark.parametrize("method", ["plot", "semilogx", "semilogy", "loglog", "step"])

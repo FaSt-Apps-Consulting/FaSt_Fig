@@ -39,9 +39,9 @@ def test_cycle_positions_are_independent_between_subplots() -> None:
         lines = [fig.plot([1, 2])[0]]
         fig.next_axis()
         lines.extend(fig.plot([1, 2]))
-        fig.subplot(0)
+        fig.set_current_axis(0)
         lines.extend(fig.plot([1, 2]))
-        fig.subplot(1)
+        fig.set_current_axis(1)
         lines.extend(fig.plot([1, 2]))
         np.testing.assert_allclose(
             to_rgba_array([line.get_color() for line in lines]),
@@ -136,7 +136,7 @@ def test_invalid_cycle_raises_and_preserves_next_line_and_fill_colors(
             fig.set_cycle(colors, names, styles)
 
         for index, expected in enumerate(("green", "blue")):
-            fig.subplot(index)
+            fig.set_current_axis(index)
             (line,) = fig.plot([1, 2])
             (patch,) = fig.fill([0, 1, 0], [0, 1, 1])
             assert to_rgba(line.get_color()) == to_rgba(expected)

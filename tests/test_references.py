@@ -53,8 +53,8 @@ def test_subplot2(tmp_path: Path) -> None:
     with FFig(nrows=2, show=False) as fig:
         fig.plot([1, 2, 3, 1, 2, 3, 4, 1, 1])
         fig.set_title("First data set")
-        fig.subplot()
-        assert fig.subplot_index == 1, "Current axe number should be 1"
+        fig.next_axis()
+        assert fig.index == 1, "Current axe number should be 1"
         fig.plot([0, 1, 2, 3, 4], [0, 1, 1, 2, 3], label="random")
         fig.legend()
         fig.grid()
@@ -68,15 +68,15 @@ def test_subplot6(tmp_path: Path) -> None:
     """Test subplot with 6 plots."""
     test_file = tmp_path / "test_subplot6.png"
     with FFig("l", nrows=2, ncols=3, isubplot=1, show=False) as fig:
-        assert fig.subplot_index == 1, "Current axe number should be 1"
+        assert fig.index == 1, "Current axe number should be 1"
         fig.plot([1, 2, 3, 1, 2, 3, 4, 1, 1])
         fig.set_title("Plot 2")
         fig.next_axis()
-        assert fig.subplot_index == 2, "Current axe number should be 2"
+        assert fig.index == 2, "Current axe number should be 2"
         fig.plot([1, 2, 3, 1, 2, 3, 4])
         fig.set_title("Plot 3")
         fig.set_current_axis(5)
-        assert fig.subplot_index == 5, "Current axe number should be 5"
+        assert fig.index == 5, "Current axe number should be 5"
         fig.plot([2, 3, 4, 1, 1])
         fig.set_title("Plot 6")
         fig.save(test_file)
@@ -120,10 +120,10 @@ def test_subplot2x2(tmp_path: Path) -> None:
         fig.subplot(2, 2, sharex=True)
         fig.pcolor(test_data)
         fig.next_axis()
-        assert fig.subplot_index == 1, "Current axe number should be 1"
+        assert fig.index == 1, "Current axe number should be 1"
         fig.scatter(test_data, test_data)
         fig.set_current_axis(3)
-        assert fig.subplot_index == 3, "Current axe number should be 3"
+        assert fig.index == 3, "Current axe number should be 3"
         fig.plot(test_data.T)
         fig.save(test_file)
     assert_reference_image(test_file)

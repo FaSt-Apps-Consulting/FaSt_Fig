@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from fast_fig import FFig, FigPresets
-from fast_fig.presets import generate_file
+from fast_fig.fig_presets import generate_file
 
 
 @pytest.mark.parametrize("suffix", [".json", ".yaml", ".yml"])
@@ -18,7 +18,7 @@ def test_explicit_file_template_reaches_figure(suffix: str, tmp_path: Path) -> N
     load = FigPresets.from_json if suffix == ".json" else FigPresets.from_yaml
 
     with FFig("PAPER", presets=load(path), show=False) as fig:
-        np.testing.assert_allclose(fig.handle_fig.get_size_inches() * 2.54, [15, 5])
+        np.testing.assert_allclose(fig.figure.get_size_inches() * 2.54, [15, 5])
         assert fig.plot([1, 2])[0].get_linewidth() == 5
 
 

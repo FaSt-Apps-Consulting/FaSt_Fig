@@ -91,7 +91,7 @@ def _check_rendering() -> None:
         preset_file.write_text('{"m": {"width": 10.16, "height": 7.62}}', encoding="utf-8")
         presets = fast_fig.FigPresets.from_json(preset_file)
         with fast_fig.FFig(show=False, presets=presets) as fig:
-            figure_number = fig.handle_fig.number
+            figure_number = fig.figure.number
             _check("Figure was not registered", condition=plt.fignum_exists(figure_number))
             fig.plot([[0, 0, 2], [1, 2, 1], [2, 1, 0]])
             surface = fig.pcolor([[0, 1], [2, 3]])
@@ -99,17 +99,17 @@ def _check_rendering() -> None:
             expected_line_count = 2
             _check(
                 "Expected two plotted lines",
-                condition=len(fig.current_axis.lines) == expected_line_count,
+                condition=len(fig.ax.lines) == expected_line_count,
             )
             _check(
                 "Surface was not attached to the axes",
-                condition=surface in fig.current_axis.collections,
+                condition=surface in fig.ax.collections,
             )
             _check(
                 "Expected an attached colorbar for the surface",
-                condition=colorbar.mappable is surface and colorbar.ax in fig.handle_fig.axes,
+                condition=colorbar.mappable is surface and colorbar.ax in fig.figure.axes,
             )
-            size = tuple(fig.handle_fig.get_size_inches())
+            size = tuple(fig.figure.get_size_inches())
             _check(f"Expected {SIZE_INCHES} in, got {size}", condition=size == SIZE_INCHES)
             exported = fig.save(png, "pdf", ".svg", "png", ".pdf")
             _check(f"Expected {expected}, exported {exported}", condition=exported == expected)

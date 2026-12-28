@@ -20,7 +20,7 @@ def test_collection_limits_without_native_relim_support(monkeypatch: pytest.Monk
     """Supported Matplotlib versions that omit collections still fit their data."""
     with FFig(show=SHOW) as fig:
         fig.scatter([2, 6], [3, 9])
-        axis = fig.current_axis
+        axis = fig.ax
 
         def relim_without_collections() -> None:
             axis.dataLim.set_points(Bbox.null().get_points())

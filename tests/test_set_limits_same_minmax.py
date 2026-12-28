@@ -46,7 +46,7 @@ class TestSetLimitsSameMinMax:
         fig.plot([1, 2, 3], [4, 5, 6])
         self._assert_no_user_warning(fig.set_xlim, 0, 10)
         # Verify limits are set correctly
-        assert fig.current_axis.get_xlim() == (0.0, 10.0)
+        assert fig.ax.get_xlim() == (0.0, 10.0)
 
     def test_set_ylim_different_values_no_user_warning(self) -> None:
         """set_ylim(0, 10) should not produce UserWarning."""
@@ -54,7 +54,7 @@ class TestSetLimitsSameMinMax:
         fig.plot([1, 2, 3], [4, 5, 6])
         self._assert_no_user_warning(fig.set_ylim, 0, 10)
         # Verify limits are set correctly
-        assert fig.current_axis.get_ylim() == (0.0, 10.0)
+        assert fig.ax.get_ylim() == (0.0, 10.0)
 
     def test_set_xlim_list_same_values_no_user_warning(self) -> None:
         """set_xlim([0, 0]) should not produce UserWarning."""
@@ -85,11 +85,11 @@ class TestSetLimitsSameMinMax:
         fig = FFig()
         fig.plot([1, 2, 3], [4, 5, 6])
         self._assert_no_user_warning(fig.set_xlim, [0, 10])
-        assert fig.current_axis.get_xlim() == (0.0, 10.0)
+        assert fig.ax.get_xlim() == (0.0, 10.0)
 
     def test_set_ylim_list_different_values_works(self) -> None:
         """set_ylim([0, 10]) should work normally."""
         fig = FFig()
         fig.plot([1, 2, 3], [4, 5, 6])
         self._assert_no_user_warning(fig.set_ylim, [0, 10])
-        assert fig.current_axis.get_ylim() == (0.0, 10.0)
+        assert fig.ax.get_ylim() == (0.0, 10.0)

@@ -144,9 +144,12 @@ advance; it wraps from the last subplot to the first. Calling
 `fig.set_current_axis()` without an index also advances. Explicit indices wrap
 too: `-1` selects the last subplot.
 
-`fig.subplot(3)` remains a shorthand for selection. Passing grid dimensions,
-such as `fig.subplot(nrows=2, ncols=3)`, creates a new grid and clears existing
-plots.
+`fig.axes` holds all subplots in the same order, so `fig.axes[3]` is the subplot
+selected by `set_current_axis(3)`. To draw on other axes of the figure, assign
+them: `fig.ax = fig.twinx()`.
+
+`fig.subplot(2, 3)` or `fig.subplot(nrows=2, ncols=3)` creates a new grid and
+clears existing plots. It never selects a subplot.
 
 ## Plot Types
 
@@ -155,7 +158,7 @@ The following plots have adjusted settings to improve their use.
 
 ```python
 # Bar plots
-fig.bar_plot(x, height)
+fig.bar(x, height)
 
 # Logarithmic scales
 fig.semilogx(x, y)  # logarithmic x-axis
@@ -204,7 +207,7 @@ pixel/colormap opacity multiplied by image opacity, and does not allocate or ret
 a whole-image RGBA conversion.
 
 ```python
-fig.bar_plot([1, 2], [3, 4], color=["blue", "red"])
+fig.bar([1, 2], [3, 4], color=["blue", "red"])
 color = fig.last_color  # RGBA color of the final, red bar
 ```
 
@@ -335,15 +338,20 @@ fig.plot(df)  # Automatic handling:
 
 FaSt_Fig provides direct access to matplotlib objects through these handlers:
 
-- `fig.current_axis`: Current axes instance for active subplot
-- `fig.handle_fig`: Figure instance for figure-level operations
-- `fig.handle_plot`: Current plot instance(s)
-- `fig.handle_axis`: All axes instances for subplot access
+- `fig.ax`: Axes used by plotting calls
+- `fig.axes`: Tuple of all subplots, in row-wise order for every grid shape
+- `fig.figure`: Figure instance for figure-level operations
+- `fig.lines`: Remaining lines of the latest line plot on `fig.ax`
+
+`fig.nrows`, `fig.ncols`, and `fig.index` describe the grid. Except for `fig.ax`,
+these attributes are read-only. Assigning an unknown attribute, such as
+`fig.xlim = (0, 5)`, raises an `AttributeError`; use `fig.set_xlim(0, 5)`.
+
 ```python
-fig.current_axis.set_yscale("log")  # Direct matplotlib axis methods
-fig.handle_fig.tight_layout()  # Adjust layout
-fig.handle_plot[0].set_linewidth(2)  # Modify line properties
-fig.handle_axis[0].set_title("First subplot")  # Access any subplot
+fig.ax.set_yscale("log")  # Direct matplotlib axis methods
+fig.figure.tight_layout()  # Adjust layout
+fig.lines[0].set_linewidth(2)  # Modify line properties
+fig.axes[0].set_title("First subplot")  # Access any subplot
 ```
 
 These handles provide full access to matplotlib's functionality when needed.
@@ -360,7 +368,7 @@ and metadata; `__wrapped__` exposes the underlying method. For example,
 `set_title()`, `text()`, and `twinx()` use the figure's defaults without resetting
 its color cycles. Getters and ordinary setters retain their native bound methods.
 
-Direct calls through `fig.current_axis` and other raw Matplotlib handles remain
+Direct calls through `fig.ax` and other raw Matplotlib handles remain
 available but bypass automatic style scoping and color tracking. Custom plotting
 extensions also bypass these automatic features.
 
@@ -448,9 +456,7 @@ generate_file("presets.json")
 ```
 
 `generate_file()` writes explicit example JSON/YAML files from the built-in
-defaults. It does not discover or load files. Existing imports from
-`fast_fig.presets`, including `FigPresets` and `generate_file`, remain compatible
-re-exports of the canonical implementation.
+defaults. It does not discover or load files.
 The former `define_presets`, `fill_preset`, and `load_config` helpers and
 mutable `DEFAULT_PRESETS` are removed. Use `FigPresets(mapping)`,
 `FigPresets({"custom": partial}).templates["custom"]`, explicit
@@ -486,12 +492,20 @@ silently selecting a default, or returning a failure boolean.
 | Cycle names are skipped with warnings; invalid cycles/limits are logged | Invalid references and values raise `TypeError` or `ValueError`; correct the input and retry. |
 | `clear()` or `close()` reports success with a boolean | Successful lifecycle calls return `None`; failures raise. |
 | Reuse after `close()` is unsupported | `close()` deregisters the window from pyplot; the Python object remains usable for plotting, clearing, and export. |
-| `fig.count(...)`, `fig.reshape(...)`, or other accidentally delegated container methods | Use explicit handles such as `fig.handle_plot` or `fig.handle_axis` and their documented Matplotlib APIs. |
+| `fig.count(...)`, `fig.reshape(...)`, or other accidentally delegated container methods | Use explicit handles such as `fig.lines` or `fig.axes` and their documented Matplotlib APIs. |
 | `fig.plot(data=values)` supplies the primary data argument | Pass primary data positionally (`fig.plot(values)`); `data=` is reserved for Matplotlib's named-data mapping. |
 | `save()` blocks a script and displays every open figure | It displays only this figure and returns immediately. Use `FFig(block=True)` or `save(..., block=True)` to wait. |
 | Reading or setting `fig.figure_show` | Pass `show=` to `FFig` or `save()`. |
 | `imshow()`, `contour()`, `contourf()`, and mapped `scatter()` use `viridis` | Every plot uses the configured colormap, `nipy_spectral` by default. Use `FFig(colormap="viridis")` or a preset for the old look. |
 | `loglog(matrix)` plots every column against the row index | The first column is x, as in `plot()`. |
+| `handle_fig`, `current_axis`, `handle_plot` | `figure`, `ax`, `lines` |
+| `handle_axis`, shaped by the grid | `axes`, always a flat tuple; `handle_axis[1, 0]` in a two-column grid is `axes[2]` |
+| `subplot_nrows`, `subplot_ncols`, `subplot_index` | `nrows`, `ncols`, `index` |
+| `handle_bar`, `handle_surface` | Keep the artist returned by the plotting method. |
+| `bar_plot(...)` | `bar(...)` |
+| `subplot(3)`, `subplot()` | `set_current_axis(3)`, `next_axis()` |
+| Assigning unknown attributes on `FFig` is ignored | Raises `AttributeError`; call the matching `set_...()` method. |
+| `fast_fig.presets` | `fast_fig.fig_presets`, or import `FigPresets` from `fast_fig`. |
 | `define_presets(mapping)` | Use `FigPresets(mapping)` and its read-only inspection properties. |
 | `fill_preset(partial)` | Use `FigPresets({"custom": partial}).templates["custom"]`. |
 | `load_config(path)` | Use `FigPresets.from_json(path)` or `FigPresets.from_yaml(path)`. |

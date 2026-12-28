@@ -39,17 +39,17 @@ def test_rejected_grid_input_preserves_live_figure(
 ) -> None:
     """Reject bad input without detaching the plotted grid or changing its selection."""
     with FFig(ncols=2, isubplot=1, show=False) as fig:
-        native = fig.handle_fig
+        native = fig.figure
         axes = native.axes
         line = fig.plot([1, 2])[0]
 
         with pytest.raises(error, match=field):
             reject(fig)
 
-        assert fig.handle_fig is native
+        assert fig.figure is native
         assert native.axes == axes
-        assert fig.current_axis is axes[1]
-        assert (fig.subplot_nrows, fig.subplot_ncols, fig.subplot_index) == (1, 2, 1)
+        assert fig.ax is axes[1]
+        assert (fig.nrows, fig.ncols, fig.index) == (1, 2, 1)
         assert list(axes[1].lines) == [line]
 
 
@@ -59,7 +59,7 @@ def test_native_grid_failure_preserves_renderable_state(
 ) -> None:
     """Keep the original figure usable even if a partially shared grid was added."""
     with FFig(ncols=2, sharex=True, wspace=0.4, isubplot=1, show=False) as fig:
-        native = fig.handle_fig
+        native = fig.figure
         fig.set_cycle({"red": "red", "blue": "blue"}, ["red", "blue"], ["-"])
         line = fig.plot([1, 2])[0]
         surface = fig.pcolor([[1, 2], [3, 4]])
@@ -92,11 +92,11 @@ def test_native_grid_failure_preserves_renderable_state(
         assert native.axes == old_axes
         assert native.gca() is left
         assert observed == []
-        assert fig.current_axis is right
-        assert (fig.subplot_nrows, fig.subplot_ncols, fig.subplot_index) == (1, 2, 1)
+        assert fig.ax is right
+        assert (fig.nrows, fig.ncols, fig.index) == (1, 2, 1)
         assert list(right.lines) == [line]
         np.testing.assert_array_equal(line.get_ydata(), [1, 2])
-        assert fig.handle_surface is surface
+        assert fig.lines == [line]
         assert colorbar.mappable is surface
         assert native.texts == [title]
         assert native.artists == [stamp]
@@ -105,7 +105,7 @@ def test_native_grid_failure_preserves_renderable_state(
         assert [axis.get_position().bounds for axis in old_axes] == old_positions
         np.testing.assert_allclose(np.asarray(fig.last_color, dtype=float), last_color)
         assert to_rgba(fig.plot([2, 3])[0].get_color()) == to_rgba("blue")
-        fig.subplot(0)
+        fig.set_current_axis(0)
         assert fig.plot([3, 4])[0].axes is left
         fig.save(tmp_path / "preserved.png")
         assert (tmp_path / "preserved.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
@@ -116,8 +116,8 @@ def test_native_grid_failure_preserves_renderable_state(
 def test_successful_replacement_clears_native_content_and_renders_new_grid() -> None:
     """Only the new grid and a freshly rendered figure title survive replacement."""
     with FFig(show=False) as fig:
-        native = fig.handle_fig
-        old_axis = fig.current_axis
+        native = fig.figure
+        old_axis = fig.ax
         fig.plot([1, 2], label="old line")
         old_title = native.suptitle("Old title")
         native.figimage(np.ones((2, 2)))
@@ -126,14 +126,13 @@ def test_successful_replacement_clears_native_content_and_renders_new_grid() -> 
 
         fig.subplot(2, 2, -2, sharex="col", sharey="row", wspace=0.7)
 
-        assert fig.handle_fig is native
-        assert isinstance(fig.handle_axis, np.ndarray)
+        assert fig.figure is native
         axes = native.axes
-        assert axes == list(fig.handle_axis.flat)
+        assert axes == list(fig.axes)
         assert old_axis not in axes
         assert not old_axis.lines
         assert not any((native.texts, native.images, native.legends, native.artists))
-        assert fig.current_axis is axes[2]
+        assert fig.ax is axes[2]
         assert axes[0].get_shared_x_axes().joined(axes[0], axes[2])
         assert axes[0].get_shared_y_axes().joined(axes[0], axes[1])
         assert not axes[0].get_shared_x_axes().joined(axes[0], axes[1])

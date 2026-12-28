@@ -75,7 +75,7 @@ def test_get_all_labels_flatten() -> None:
 def test_get_all_labels_includes_containers_and_excludes_decorations() -> None:
     """Figure labels aggregate dataset legends in subplot order."""
     with FFig(ncols=2, show=False) as fig:
-        fig.bar_plot([1, 2], [3, 4], label="bars")
+        fig.bar([1, 2], [3, 4], label="bars")
         fig.text(0, 0, "annotation", label="decoration")
         fig.next_axis()
         fig.errorbar([1, 2], [2, 3], yerr=0.2, label="errors")

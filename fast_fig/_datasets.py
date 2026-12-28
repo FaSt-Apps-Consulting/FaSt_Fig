@@ -185,9 +185,23 @@ class DatasetHistory:
         self._artists: WeakKeyDictionary[Axes, list[ReferenceType[ColorArtist]]] = (
             WeakKeyDictionary()
         )
+        self._lines: WeakKeyDictionary[Axes, list[ReferenceType[Line2D]]] = WeakKeyDictionary()
         self._mappables: WeakKeyDictionary[Axes, list[ReferenceType[ScalarMappable]]] = (
             WeakKeyDictionary()
         )
+
+    def record_lines(self, axis: Axes, lines: Iterable[Line2D]) -> None:
+        """Replace the latest lines, which may stem from several native calls."""
+        self._lines[axis] = [ref(line) for line in lines]
+
+    def latest_lines(self, axis: Axes) -> list[Line2D]:
+        """Return the latest lines that are still attached to the axes."""
+        attached = set(axis.lines)
+        return [
+            line
+            for reference in self._lines.get(axis, ())
+            if (line := reference()) is not None and line in attached
+        ]
 
     def record(self, axis: Axes, artists: Iterable[ColorArtist], result: PlotResult) -> None:
         """Record completed plotting results and forget removed or moved artists."""
@@ -233,9 +247,11 @@ class DatasetHistory:
         """Forget either one cleared subplot or an entire rebuilt figure."""
         if axis is None:
             self._artists.clear()
+            self._lines.clear()
             self._mappables.clear()
         else:
             self._artists.pop(axis, None)
+            self._lines.pop(axis, None)
             self._mappables.pop(axis, None)
 
     def last_color(self, axis: Axes) -> npt.ArrayLike:

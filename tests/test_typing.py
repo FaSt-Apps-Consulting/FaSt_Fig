@@ -68,19 +68,17 @@ def test_plot_accepts_dataframe() -> None:
     df = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [4.0, 5.0, 6.0]})
     with FFig(show=SHOW) as fig:
         assert len(fig.plot(df)) == 2
-        assert fig.current_axis.get_xlabel() == ""
+        assert fig.ax.get_xlabel() == ""
 
 
 @pytest.mark.parametrize("z", Z_2D)
 def test_surface_routines_accept_2d_containers(z: class_ffig.DataLike) -> None:
     """pcolor, pcolor_log, pcolor_square and contour must accept any 2-D container."""
     with FFig(show=SHOW) as fig:
-        fig.pcolor(z)
-        fig.contour(z)
-        assert fig.handle_surface is not None
+        assert fig.pcolor(z) in fig.ax.collections
+        assert fig.colorbar(mappable=fig.contour(z)) is not None
     with FFig(show=SHOW) as fig:
-        fig.pcolor_log(z, vmin=1e-3, vmax=1.0)
-        assert fig.handle_surface is not None
+        assert fig.pcolor_log(z, vmin=1e-3, vmax=1.0) in fig.ax.collections
 
 
 def test_scatter_accepts_mixed_containers() -> None:
@@ -89,14 +87,13 @@ def test_scatter_accepts_mixed_containers() -> None:
     y = (0.5, 0.6, 0.7)
     size = np.array([10.0, 20.0, 30.0])
     with FFig(show=SHOW) as fig:
-        fig.scatter(x, y, s=size, c=y)
-        assert fig.handle_surface is not None
+        assert fig.scatter(x, y, s=size, c=y) in fig.ax.collections
 
 
-def test_bar_plot_accepts_containers() -> None:
-    """bar_plot must accept a list for x and an ndarray for the heights."""
+def test_bar_accepts_containers() -> None:
+    """Bar must accept a list for x and an ndarray for the heights."""
     with FFig(show=SHOW) as fig:
-        bars = fig.bar_plot([1, 2, 3], np.array([4.0, 5.0, 6.0]))
+        bars = fig.bar([1, 2, 3], np.array([4.0, 5.0, 6.0]))
         assert bars is not None
 
 
@@ -125,11 +122,10 @@ def test_pandas_containers_accepted_by_all_routines() -> None:
     with FFig(show=SHOW) as fig:
         fig.pcolor(df)
         fig.contour(df)
-        fig.scatter([1, 2, 3], s, c=s)
-        assert fig.handle_surface is not None
+        assert fig.scatter([1, 2, 3], s, c=s) in fig.ax.collections
     with FFig(show=SHOW) as fig:
         fig.plot(s)
-        fig.bar_plot([1, 2, 3], s)
+        fig.bar([1, 2, 3], s)
         fig.fill_between([0.1, 0.2, 0.3], s, [0.0, 0.0, 0.0])
 
 

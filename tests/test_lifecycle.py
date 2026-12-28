@@ -26,10 +26,10 @@ def test_context_manager() -> None:
     """Test using FFig as a context manager."""
     with FFig(show=SHOW) as fig:
         fig.plot([1, 2, 3])
-        assert len(fig.current_axis._children) == 1, "Plot should generate one line"  # noqa: SLF001
+        assert len(fig.ax._children) == 1, "Plot should generate one line"  # noqa: SLF001
 
     # After context exit, figure should be closed
-    assert plt.fignum_exists(fig.handle_fig.number) is False, (
+    assert plt.fignum_exists(fig.figure.number) is False, (
         "Figure should be closed after context exit"
     )
 
@@ -38,7 +38,7 @@ def test_context_manager_closes_without_suppressing_body_error() -> None:
     """An exceptional context exit deregisters the figure and lets the error escape."""
     error = RuntimeError("body failure")
     fig = FFig(show=SHOW)
-    number = fig.handle_fig.number
+    number = fig.figure.number
     assert plt.fignum_exists(number)
 
     with pytest.raises(RuntimeError) as caught, fig:
@@ -54,27 +54,27 @@ def test_clear(nrows: int, ncols: int, index: int, clear_method: str) -> None:
     """Clearing restores attached axes and preserves the selected subplot."""
     fig = FFig(nrows=nrows, ncols=ncols, sharex=True, sharey=True, show=SHOW)
     fig.set_cycle({"red": "red"}, ["red"], ["--"])
-    fig.subplot(index)
+    fig.set_current_axis(index)
     fig.plot([1, 2, 3])
-    assert len(fig.current_axis._children) == 1, "Plot should generate one line"  # noqa: SLF001
+    assert len(fig.ax._children) == 1, "Plot should generate one line"  # noqa: SLF001
 
     # Test successful clear
     assert getattr(fig, clear_method)(keep_observers=True) is None
-    assert len(fig.handle_fig.axes) == nrows * ncols
-    assert fig.current_axis in fig.handle_fig.axes
-    assert fig.subplot_index == index
-    assert len(fig.current_axis._children) == 0, "Clear should remove all plot elements"  # noqa: SLF001
+    assert len(fig.figure.axes) == nrows * ncols
+    assert fig.ax in fig.figure.axes
+    assert fig.index == index
+    assert len(fig.ax._children) == 0, "Clear should remove all plot elements"  # noqa: SLF001
 
     # Test reuse after clear
     line = fig.plot([4, 5, 6])[0]
-    assert line.axes in fig.handle_fig.axes
+    assert line.axes in fig.figure.axes
     assert line.get_linestyle() == "--"
     assert to_rgba(line.get_color()) == to_rgba("red")
     if nrows * ncols > 1:
-        first_axis = fig.handle_fig.axes[0]
-        assert first_axis.get_shared_x_axes().joined(first_axis, fig.current_axis)
-        assert first_axis.get_shared_y_axes().joined(first_axis, fig.current_axis)
-    assert len(fig.current_axis._children) == 1, "Should be able to plot after clear"  # noqa: SLF001
+        first_axis = fig.figure.axes[0]
+        assert first_axis.get_shared_x_axes().joined(first_axis, fig.ax)
+        assert first_axis.get_shared_y_axes().joined(first_axis, fig.ax)
+    assert len(fig.ax._children) == 1, "Should be able to plot after clear"  # noqa: SLF001
     fig.close()
 
 
@@ -83,14 +83,14 @@ def test_close_is_idempotent_and_allows_reuse_without_registration(tmp_path: Pat
     with FFig(show=SHOW) as other:
         registered = plt.get_fignums()
         with FFig(show=SHOW) as fig:
-            native = fig.handle_fig
+            native = fig.figure
             assert native.number in plt.get_fignums()
             assert fig.close() is None
             assert fig.close() is None
             assert plt.get_fignums() == registered
 
             (line,) = fig.plot([1, 2, 3])
-            assert line.axes is fig.current_axis
+            assert line.axes is fig.ax
             assert fig.clear() is None
             (line,) = fig.plot([4, 5, 6])
             assert tuple(native.axes[0].lines) == (line,)
@@ -98,7 +98,7 @@ def test_close_is_idempotent_and_allows_reuse_without_registration(tmp_path: Pat
             assert fig.save(path) == [path]
             assert path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
             assert plt.get_fignums() == registered
-            assert plt.gcf() is other.handle_fig
+            assert plt.gcf() is other.figure
 
 
 @pytest.mark.parametrize("clear_method", ["clear", "clf"])
@@ -108,14 +108,14 @@ def test_clear_controls_later_native_axes_notifications(
 ) -> None:
     """Require the native observer to fire on a subsequent change only when retained."""
     with FFig(ncols=2, isubplot=1, show=SHOW) as fig:
-        native = fig.handle_fig
+        native = fig.figure
         events: list[int] = []
         native.add_axobserver(lambda figure: events.append(len(figure.axes)))
         old_title = native.suptitle("Old title")
 
         getattr(fig, clear_method)(keep_observers=keep_observers)
 
-        assert native.gca() is fig.current_axis
+        assert native.gca() is fig.ax
         new_title = native.suptitle("New title")
         assert new_title is not old_title
         assert native.texts == [new_title]
@@ -139,11 +139,11 @@ def test_repr_str() -> None:
 def test_getattr_delegation() -> None:
     """Test __getattr__ delegation to internal handles."""
     with FFig(show=SHOW) as fig:
-        # Should delegate to current_axis (Axes object)
+        # Should delegate to ax (Axes object)
         assert hasattr(fig, "get_title")
         assert callable(fig.get_title)
 
-        # Should delegate to handle_fig (Figure object)
+        # Should delegate to figure (Figure object)
         assert hasattr(fig, "get_size_inches")
 
         # Non-existent attribute should raise AttributeError
@@ -170,10 +170,10 @@ def test_getattr_delegation() -> None:
 def test_non_plot_delegation_preserves_bound_methods(method: str) -> None:
     """Forward ordinary axes methods with their original binding and metadata."""
     with FFig(show=SHOW) as fig:
-        native = getattr(fig.current_axis, method)
+        native = getattr(fig.ax, method)
         forwarded = getattr(fig, method)
         assert forwarded == native
-        assert forwarded.__self__ is fig.current_axis
+        assert forwarded.__self__ is fig.ax
         assert forwarded.__func__ is native.__func__
 
 
@@ -181,7 +181,7 @@ def test_non_plot_delegation_preserves_bound_methods(method: str) -> None:
 def test_style_delegation_preserves_native_metadata(method: str) -> None:
     """Scoped artist-creation calls expose the native method through their metadata."""
     with FFig(show=SHOW) as fig:
-        native = getattr(fig.current_axis, method)
+        native = getattr(fig.ax, method)
         forwarded = getattr(fig, method)
         assert forwarded.__wrapped__ == native
         assert forwarded.__name__ == native.__name__
@@ -192,9 +192,9 @@ def test_style_delegation_preserves_native_metadata(method: str) -> None:
 def test_non_plot_calls_do_not_reset_custom_axis_cycles(method: str, args: tuple[str, ...]) -> None:
     """Reading or formatting a custom axis does not install FFig's cycle."""
     with FFig(show=SHOW) as fig:
-        axis = fig.current_axis.twinx()
+        axis = fig.ax.twinx()
         axis.set_prop_cycle(color=["magenta"])
-        fig.current_axis = axis
+        fig.ax = axis
         getattr(fig, method)(*args)
         line = axis.plot([1, 2])[0]
         assert to_rgba(line.get_color()) == (1, 0, 1, 1)
@@ -204,7 +204,7 @@ def test_delegated_setter_returns_the_original_artist() -> None:
     """Forwarding a setter preserves its normal result and visible state."""
     with FFig(show=SHOW) as fig:
         title = fig.set_title("Title")
-        assert title is fig.current_axis.title
+        assert title is fig.ax.title
         assert fig.get_title() == "Title"
 
 
@@ -216,7 +216,7 @@ def test_error_handling_logging(caplog: pytest.LogCaptureFixture) -> None:
             msg = "Mock failure"
             raise ValueError(msg)
 
-        fig.handle_fig.tight_layout = fail_tight_layout
+        fig.figure.tight_layout = fail_tight_layout
 
         with caplog.at_level(logging.ERROR):
             fig.set_parameters()
@@ -233,14 +233,14 @@ def test_clear_propagates_native_failure(method: str, monkeypatch: pytest.Monkey
 
     with FFig(show=SHOW) as fig:
         (line,) = fig.plot([1, 2, 3])
-        monkeypatch.setattr(fig.handle_fig, "clf", fail_clf)
+        monkeypatch.setattr(fig.figure, "clf", fail_clf)
 
         with pytest.raises(AttributeError) as caught:
             getattr(fig, method)()
 
         assert caught.value is error
-        assert fig.handle_fig.axes == [fig.current_axis]
-        assert tuple(fig.current_axis.lines) == (line,)
+        assert fig.figure.axes == [fig.ax]
+        assert tuple(fig.ax.lines) == (line,)
 
 
 def test_close_propagates_native_failure(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -251,7 +251,7 @@ def test_close_propagates_native_failure(monkeypatch: pytest.MonkeyPatch) -> Non
         raise error
 
     with FFig(show=SHOW) as fig:
-        number = fig.handle_fig.number
+        number = fig.figure.number
         with monkeypatch.context() as patch:
             patch.setattr(plt, "close", fail_close)
             with pytest.raises(TypeError) as caught:
