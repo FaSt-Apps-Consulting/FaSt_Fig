@@ -46,10 +46,9 @@ __email__ = "fast@fast-apps.de"
 
 
 import logging
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, Unpack
-from weakref import WeakKeyDictionary, ref
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -58,12 +57,10 @@ import numpy.typing as npt
 
 from ._colors import AXES_PLOT_METHODS, ColorManager
 from ._export import export_figure
-from ._grid import replace_grid
+from ._grid import SubplotGrid
 from ._legends import LegendHandle, relabel
 from ._limits import set_limits
-from ._mappables import remove_auto_colorbar
 from ._options import (
-    grid_integer,
     template_overrides,
     validate_figure_options,
     validate_grid_options,
@@ -74,10 +71,9 @@ from ._style import AXES_STYLE_METHODS, FIGURE_STYLE_METHODS, scoped, with_style
 from .fig_presets import FigPresets
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, MutableMapping, Sequence
+    from collections.abc import Callable, Generator, Mapping, MutableMapping, Sequence
     from types import TracebackType
     from typing import Literal
-    from weakref import ReferenceType
 
     from matplotlib.axes import Axes
     from matplotlib.cm import ScalarMappable
@@ -117,8 +113,6 @@ class FFig:
     @author: fstutzki
     """
 
-    current_axis: Axes
-    handle_axis: AxisGrid
     handle_fig: Figure
 
     def __enter__(self) -> Self:
@@ -155,15 +149,15 @@ class FFig:
     def __repr__(self: FFig) -> str:
         """Return a string representation of the FFig instance."""
         return (
-            f"FFig(template='{self.template}', nrows={self.subplot_nrows}, "
-            f"ncols={self.subplot_ncols}, index={self.subplot_index})"
+            f"FFig(template='{self.template}', nrows={self._grid.nrows}, "
+            f"ncols={self._grid.ncols}, index={self._grid.index})"
         )
 
     def __str__(self: FFig) -> str:
         """Return a user-friendly string representation of the FFig instance."""
         return (
-            f"FFig figure with {self.subplot_nrows}x{self.subplot_ncols} subplots "
-            f"(current index: {self.subplot_index})"
+            f"FFig figure with {self._grid.nrows}x{self._grid.ncols} subplots "
+            f"(current index: {self._grid.index})"
         )
 
     def __init__(
@@ -266,9 +260,6 @@ class FFig:
         self.handle_bar: BarContainer | None = None
         self.handle_plot: list[Line2D] | None = None
         self.handle_surface: QuadMesh | QuadContourSet | PathCollection | None = None
-        self._colorbars: WeakKeyDictionary[Axes, list[ReferenceType[Colorbar]]] = (
-            WeakKeyDictionary()
-        )
         self.linewidth = settings.linewidth
 
         with ExitStack() as rollback:
@@ -277,6 +268,7 @@ class FFig:
                     figsize=(settings.width / 2.54, settings.height / 2.54)
                 )
                 rollback.callback(plt.close, self.handle_fig)
+            self._grid = SubplotGrid(self.handle_fig)
             self.subplot(
                 nrows=nrows,
                 ncols=ncols,
@@ -296,7 +288,7 @@ class FFig:
     def __getattr__(self: FFig, item: str):  # noqa: ANN204
         """Forward axes, then figure attributes; use native handles for static typing."""
         # copy and pickle probe instances whose handles do not exist yet.
-        if not {"current_axis", "handle_fig"} <= vars(self).keys():
+        if not {"_grid", "handle_fig"} <= vars(self).keys():
             msg = f"{type(self).__name__!r} object has no attribute {item!r}"
             raise AttributeError(msg)
 
@@ -320,6 +312,36 @@ class FFig:
 
         msg = f"'{item}' cannot be processed as axis or figure property.'"
         raise AttributeError(msg)
+
+    @property
+    def current_axis(self) -> Axes:
+        """Return the axes used by subsequent plotting and styling calls."""
+        return self._grid.current
+
+    @current_axis.setter
+    def current_axis(self, axis: Axes) -> None:
+        """Draw on other axes of this figure, such as those returned by twinx()."""
+        self._grid.current = axis
+
+    @property
+    def handle_axis(self) -> AxisGrid:
+        """Return the managed subplots in Matplotlib's native grid shape."""
+        return self._grid.layout
+
+    @property
+    def subplot_nrows(self) -> int:
+        """Return the number of subplot rows."""
+        return self._grid.nrows
+
+    @property
+    def subplot_ncols(self) -> int:
+        """Return the number of subplot columns."""
+        return self._grid.ncols
+
+    @property
+    def subplot_index(self) -> int:
+        """Return the zero-based, row-wise index of the selected subplot."""
+        return self._grid.index
 
     @property
     def title(self) -> str | None:
@@ -373,9 +395,7 @@ class FFig:
         >>> fig.close()
 
         """
-        wanted = self.subplot_index + 1 if index is None else grid_integer(index, "index")
-        self.subplot_index = wanted % len(self._grid_axes)
-        self.current_axis = self._grid_axes[self.subplot_index]
+        self._grid.select(index)
 
     def next_axis(self: FFig) -> None:
         """Iterate current axis to next subplot."""
@@ -463,33 +483,24 @@ class FFig:
             "hspace": hspace,
         }
         validate_grid_options(options, dimensions)
-        self._replace_grid(dimensions, options, self.handle_fig.clf)
+        with self._replacing_grid():
+            self._grid.replace(
+                dimensions,
+                options,
+                cycle=self._color_manager.configured_cycle,
+                clear_figure=self.handle_fig.clf,
+            )
 
-    @with_style
-    def _replace_grid(
-        self, dimensions: tuple[int, int], options: GridOptions, clear_figure: Callable[[], None]
-    ) -> None:
-        """Publish axes, selection and bookkeeping only after native replacement."""
-        self.handle_axis = replace_grid(
-            self.handle_fig,
-            dimensions,
-            options,
-            cycle=self._color_manager.configured_cycle,
-            clear_figure=clear_figure,
-        )
-        self._grid_axes = tuple(self.handle_fig.axes)
-        self._reset_plot_handles()
-        self._color_manager.reset()
-        self._color_manager.apply(self._grid_axes)
-        self.subplot_nrows, self.subplot_ncols = map(int, dimensions)
-        self.subplot_sharex = options.get("sharex", False)
-        self.subplot_sharey = options.get("sharey", False)
-        self.subplot_wspace = options.get("wspace")
-        self.subplot_hspace = options.get("hspace")
-        self.set_current_axis(index=options.get("isubplot", 0))
-        self.handle_fig.sca(self.current_axis)
-        if self._title is not None:
-            self._apply_title(self._title)
+    @contextmanager
+    def _replacing_grid(self) -> Generator[None]:
+        """Style a grid replacement, then reset the state derived from the old axes."""
+        with mpl.rc_context(self._style):
+            yield
+            self._reset_plot_handles()
+            self._color_manager.reset()
+            self._color_manager.apply(self._grid.axes)
+            if self._title is not None:
+                self._apply_title(self._title)
 
     @with_style
     def bar_plot(self: FFig, *args: DataLike, **kwargs: DataLike) -> BarContainer:
@@ -986,7 +997,7 @@ class FFig:
             source, cax=cax, ax=axis, use_gridspec=use_gridspec, **kwargs
         )
         if cax is None:
-            self._colorbars.setdefault(axis, []).append(ref(colorbar))
+            self._grid.add_colorbar(axis, colorbar)
         return colorbar
 
     def grid(
@@ -1110,7 +1121,7 @@ class FFig:
             List of all labels
 
         """
-        return [label for axis in self._grid_axes for label in axis.get_legend_handles_labels()[1]]
+        return [label for axis in self._grid.axes for label in axis.get_legend_handles_labels()[1]]
 
     def set_cycle(
         self: FFig,
@@ -1147,10 +1158,10 @@ class FFig:
     @with_style
     def _apply_title(self, title: str) -> None:
         """Title the only axis, or the whole figure when it has several subplots."""
-        if len(self._grid_axes) > 1:
+        if len(self._grid.axes) > 1:
             self.handle_fig.suptitle(title)
         else:
-            self._grid_axes[0].set_title(title)
+            self._grid.axes[0].set_title(title)
 
     @with_style
     def set_parameters(self: FFig) -> None:
@@ -1174,10 +1185,7 @@ class FFig:
         except (ValueError, TypeError):
             self.logger.exception("set_parameters(): Tight layout cannot be set!")
 
-        if self.subplot_hspace is not None and self.subplot_nrows > 1:
-            self.handle_fig.subplots_adjust(hspace=self.subplot_hspace)
-        if self.subplot_wspace is not None and self.subplot_ncols > 1:
-            self.handle_fig.subplots_adjust(wspace=self.subplot_wspace)
+        self._grid.apply_spacing()
 
     def watermark(
         self: FFig,
@@ -1327,8 +1335,6 @@ class FFig:
 
     def _reset_plot_handles(self, axis: Axes | None = None) -> None:
         """Discard handles cleared from one axis, or all handles when rebuilding the grid."""
-        if axis is None:
-            self._colorbars.clear()
         if axis is None or (
             self.handle_plot is not None
             and all(line.axes is None or line.axes is axis for line in self.handle_plot)
@@ -1349,14 +1355,11 @@ class FFig:
     def cla(self) -> None:
         """Clear only the current subplot, discard its handles, and restart its cycle."""
         axis = self.current_axis
-        for reference in reversed(self._colorbars.pop(axis, [])):
-            colorbar = reference()
-            if colorbar is not None and colorbar.ax in self.handle_fig.axes:
-                remove_auto_colorbar(colorbar, axis, self.handle_fig)
+        self._grid.remove_colorbars(axis)
         axis.cla()
         self._reset_plot_handles(axis)
         self._color_manager.reset_axis(axis)
-        if self._title is not None and self._grid_axes == (axis,):
+        if self._title is not None and self._grid.axes == (axis,):
             self._apply_title(self._title)
 
     def clf(self, *args: bool, **kwargs: bool) -> None:
@@ -1384,17 +1387,11 @@ class FFig:
         >>> fig.plot(data2)  # Plot new data
 
         """
-        self._replace_grid(
-            (self.subplot_nrows, self.subplot_ncols),
-            {
-                "isubplot": self.subplot_index,
-                "sharex": self.subplot_sharex,
-                "sharey": self.subplot_sharey,
-                "wspace": self.subplot_wspace,
-                "hspace": self.subplot_hspace,
-            },
-            lambda: self.handle_fig.clf(*args, **kwargs),
-        )
+        with self._replacing_grid():
+            self._grid.rebuild(
+                cycle=self._color_manager.configured_cycle,
+                clear_figure=lambda: self.handle_fig.clf(*args, **kwargs),
+            )
 
     def close(self: FFig) -> None:
         """Close the figure window and deregister it from pyplot.

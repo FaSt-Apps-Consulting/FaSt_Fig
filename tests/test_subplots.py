@@ -144,3 +144,27 @@ def test_subplot_none_nrows() -> None:
         fig.subplot(nrows=None, ncols=2)
         assert fig.subplot_nrows == 1
         assert fig.subplot_ncols == 2
+
+
+def test_selected_axes_can_be_a_twin_of_the_same_figure() -> None:
+    """Plot on a twin, then return to the grid; reject axes of another figure."""
+    with FFig(ncols=2, show=SHOW) as fig, FFig(show=SHOW) as other:
+        fig.current_axis = twin = fig.twinx()
+        assert fig.plot([1, 2])[0].axes is twin
+        assert fig.subplot_index == 0
+
+        fig.current_axis = fig.handle_axis[1]
+        assert fig.subplot_index == 1
+
+        with pytest.raises(ValueError, match="do not belong"):
+            fig.current_axis = other.current_axis
+        with pytest.raises(TypeError, match="Expected Matplotlib axes"):
+            fig.current_axis = 0
+        assert fig.current_axis is fig.handle_axis[1]
+
+
+@pytest.mark.parametrize("name", ["subplot_index", "subplot_nrows", "handle_axis"])
+def test_grid_state_is_read_only(name: str) -> None:
+    """Changing reported state without changing the grid is an error."""
+    with FFig(show=SHOW) as fig, pytest.raises(AttributeError, match=name):
+        setattr(fig, name, 5)

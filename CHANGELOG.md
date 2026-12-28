@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Own subplot axes, selection, spacing, and automatic colorbars in one `SubplotGrid`. The grid state on `FFig` is read-only; `current_axis` still accepts other axes of the same figure, such as a twin.
 - Fix: Copying an `FFig` no longer ends in a `RecursionError`.
 - Fix: `save("run_0.5")` writes `run_0.5.png`; an unsupported ending is part of the name instead of a file format. A boolean passed as positional DPI raises `TypeError`.
 - Fix: `set_title()` and `suptitle()` replace a title given to `FFig(title=...)` instead of being overwritten by `save()` and `show()`. `fig.title` can be reassigned.
