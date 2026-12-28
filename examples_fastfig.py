@@ -183,5 +183,5 @@ fig.set_title("Gaussian Peaks Landscape")
 fig.set_xlabel("X Position in mm")
 fig.set_ylabel("Y Position in mm")
 
-# Show the result
-fig.show()
+# Show the result and keep all windows open until they are closed
+fig.show(block=True)

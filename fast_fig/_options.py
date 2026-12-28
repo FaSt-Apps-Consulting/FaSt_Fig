@@ -31,6 +31,7 @@ class _RuntimeOptions(GridOptions, total=False):
     """Constructor settings that do not override a template field."""
 
     show: bool
+    block: bool
     presets: FigPresets | None
 
 
@@ -89,9 +90,13 @@ def validate_figure_options(
         msg = f"Unexpected FFig options: {', '.join(sorted(unknown))}"
         raise TypeError(msg)
     validate_grid_options(options, grid)
-    if not isinstance(options.get("show", True), bool):
-        msg = f"show must be a boolean, got {options['show']!r}"
-        raise TypeError(msg)
+    for field, value in (
+        ("show", options.get("show", True)),
+        ("block", options.get("block", False)),
+    ):
+        if not isinstance(value, bool):
+            msg = f"{field} must be a boolean, got {value!r}"
+            raise TypeError(msg)
     if title is not None and not isinstance(title, str):
         msg = f"title must be a string or None, got {title!r}"
         raise TypeError(msg)

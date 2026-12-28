@@ -140,7 +140,7 @@ def test_save_display_override_is_local(
         ):
             display.reset_mock()
             paths = figure.save(filename, **options, dpi=40)
-            assert display.call_args_list == ([call()] if expected else [])
+            assert display.call_args_list == ([call(block=False)] if expected else [])
             assert paths == ([filename] if filename is not None else [])
 
 

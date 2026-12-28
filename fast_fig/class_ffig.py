@@ -56,6 +56,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ._colors import AXES_PLOT_METHODS, ColorManager
+from ._display import show_figure
 from ._export import export_figure
 from ._grid import SubplotGrid
 from ._legends import LegendHandle, relabel
@@ -193,7 +194,10 @@ class FFig:
             - sharey : bool
                 Share y-axis between subplots, by default False
             - show : bool
-                Default display behavior for save(), by default True.
+                Display the figure when saving, by default True.
+            - block : bool
+                Wait in save() and show() until all windows are closed, by
+                default False. Has no effect together with show=False.
             - wspace : float | None
                 Vertical space between subplots, by default None
             - hspace : float | None
@@ -256,7 +260,9 @@ class FFig:
 
         # Store global variables
         self._title = title
-        self.figure_show = kwargs.get("show", True)  # show figure after saving
+        self._show = kwargs.get("show", True)
+        # A figure that is not displayed by default must never stall a batch run.
+        self._block = self._show and kwargs.get("block", False)
         self.handle_bar: BarContainer | None = None
         self.handle_plot: list[Line2D] | None = None
         self.handle_surface: QuadMesh | QuadContourSet | PathCollection | None = None
@@ -1227,35 +1233,38 @@ class FFig:
             msg = f"Watermark image not found: {img_path}"
             raise FileNotFoundError(msg)
 
-    def show(self: FFig, *, block: bool = False) -> None:
-        """Show figure in interactive console.
-
-        Displays the figure in the current backend's interactive window.
-        Automatically calls set_parameters() before showing.
+    def show(self: FFig, *, block: bool | None = None) -> None:
+        """Apply the layout and display this figure.
 
         Parameters
         ----------
-        block : bool, optional
-            If True, blocks execution until the figure window is closed.
-            If False (default), continues execution immediately.
+        block : bool | None, optional
+            True waits until all open windows are closed, False returns
+            immediately. None inherits the figure's default (False unless set
+            at construction).
 
         Notes
         -----
-        - When block=False, the figure window remains interactive but may
-          be closed or lose focus when the script continues executing
-        - In Jupyter notebooks, the block parameter has no effect as figures
-          are displayed differently
-        - set_parameters() is called automatically to ensure optimal layout
+        Windows close when a script ends or a ``with`` block exits, so end a
+        script with ``show(block=True)`` to keep them open. Notebooks display
+        figures inline and ignore block.
 
         Examples
         --------
-        >>> fig.plot(data)
         >>> fig.show()  # Non-blocking display
-        >>> fig.show(block=True)  # Block until window closed
+        >>> fig.show(block=True)  # Wait until the windows are closed
 
         """
+        block = self._resolve_block(block)
         self.set_parameters()
-        plt.show(block=block)
+        show_figure(self.handle_fig, block=block)
+
+    def _resolve_block(self, block: bool | None) -> bool:  # noqa: FBT001
+        """Validate a per-call override, or inherit the figure's default."""
+        if block is not None and not isinstance(block, bool):
+            msg = f"block must be a boolean or None, got {block!r}"
+            raise TypeError(msg)
+        return self._block if block is None else block
 
     def save(
         self: FFig,
@@ -1263,6 +1272,7 @@ class FFig:
         *args: int | str,
         transparent: bool | None = None,
         show: bool | None = None,
+        block: bool | None = None,
         **kwargs: float | str | bool,
     ) -> list[Path]:
         """Save figure as image (png, pdf...).
@@ -1284,6 +1294,9 @@ class FFig:
             Whether to display after exporting and drawing, including when
             filename is None. None inherits the figure's default (True unless
             set to False at construction). This override applies only to this call.
+        block : bool | None, optional
+            Whether displaying waits until all open windows are closed. None
+            inherits the figure's default (False unless set at construction).
         **kwargs : float | str | bool
             Additional arguments passed to savefig. Common ones:
             - dpi : int, default=300
@@ -1318,7 +1331,8 @@ class FFig:
         if show is not None and not isinstance(show, bool):
             msg = f"show must be a boolean or None, got {show!r}"
             raise TypeError(msg)
-        display = self.figure_show if show is None else show
+        display = self._show if show is None else show
+        block = self._resolve_block(block)
 
         self.set_parameters()
         saved_files: list[Path] = []
@@ -1329,7 +1343,7 @@ class FFig:
 
         self.handle_fig.canvas.draw()
         if display:
-            plt.show()
+            show_figure(self.handle_fig, block=block)
 
         return saved_files
 

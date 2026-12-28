@@ -11,6 +11,7 @@ FFig(nrows="two")  # expect: invalid-argument-type
 FFig(sharex="diagonal")  # expect: invalid-argument-type
 FFig(width="wide")  # expect: invalid-argument-type
 FFig(show="yes")  # expect: invalid-argument-type
+FFig(block="yes")  # expect: invalid-argument-type
 
 fig = FFig()
 fig.save(None, show="yes")  # expect: invalid-argument-type

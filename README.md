@@ -57,6 +57,21 @@ canvas. Another figure being active in pyplot does not redirect drawing.
 `save(None)` applies the same layout and redraws without writing files,
 returning `[]`. The figure's `show` setting still controls display afterward.
 
+`save()` displays the figure without stopping your script. Configure this per
+figure, or override it for one call:
+
+| Setting | Effect |
+| --- | --- |
+| `FFig()` | `save()` displays and returns immediately |
+| `FFig(show=False)` | `save()` only saves; `block` has no effect as a default |
+| `FFig(block=True)` | `save()` and `show()` wait until all windows are closed |
+| `save(..., show=..., block=...)` | overrides both for this call |
+
+Without blocking, windows close when a plain script ends or a `with` block
+exits. Set `block=True`, or end the script with `fig.show(block=True)`, to keep
+them open. Displaying opens only this figure's window; notebooks and other
+backends without windows display all open figures and ignore `block`.
+
 Export failures raise their original exceptions immediately, including filesystem
 errors and unsupported-format errors. No partial success list is returned.
 Earlier files remain on disk if a later export fails; later formats are not
@@ -466,6 +481,8 @@ silently selecting a default, or returning a failure boolean.
 | Reuse after `close()` is unsupported | `close()` deregisters the window from pyplot; the Python object remains usable for plotting, clearing, and export. |
 | `fig.count(...)`, `fig.reshape(...)`, or other accidentally delegated container methods | Use explicit handles such as `fig.handle_plot` or `fig.handle_axis` and their documented Matplotlib APIs. |
 | `fig.plot(data=values)` supplies the primary data argument | Pass primary data positionally (`fig.plot(values)`); `data=` is reserved for Matplotlib's named-data mapping. |
+| `save()` blocks a script and displays every open figure | It displays only this figure and returns immediately. Use `FFig(block=True)` or `save(..., block=True)` to wait. |
+| Reading or setting `fig.figure_show` | Pass `show=` to `FFig` or `save()`. |
 | `define_presets(mapping)` | Use `FigPresets(mapping)` and its read-only inspection properties. |
 | `fill_preset(partial)` | Use `FigPresets({"custom": partial}).templates["custom"]`. |
 | `load_config(path)` | Use `FigPresets.from_json(path)` or `FigPresets.from_yaml(path)`. |
@@ -478,7 +495,6 @@ These compatible controls and correctness fixes do not require migration:
 
 | Behavior | Current contract |
 | --- | --- |
-| Save display | `save()` displays by default. `FFig(show=False)` disables inherited display; `save(..., show=False)` or `show=True` overrides one call; `show=None` inherits the constructor setting. `show()` remains available, including `show(block=True)`. |
 | Native log plotting | `semilogx()` and `semilogy()` apply scale options through Matplotlib's native scale methods. |
 | Grid replacement | Invalid grid options raise before replacing the existing subplot grid. |
 | Colorbar source | Inference uses the selected subplot's live mappable. Pass `mappable=surface` explicitly when needed; positional `cax` remains supported. |
